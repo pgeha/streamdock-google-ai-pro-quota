@@ -122,9 +122,32 @@ body {
 }
 
 .metric-value {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
     color: #f8fafc;
+}
+
+.guide-steps {
+    background-color: #14161b;
+    border: 1px solid #2e3440;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    line-height: 1.55;
+    color: #cbd5e1;
+}
+
+.guide-steps ol {
+    margin: 0;
+    padding-left: 16px;
+}
+
+.guide-steps code {
+    color: #93c5fd;
+    background: #1e293b;
+    padding: 1px 4px;
+    border-radius: 3px;
 }
 
 .hidden {

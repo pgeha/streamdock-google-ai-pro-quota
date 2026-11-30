@@ -1,15 +1,14 @@
 const assert = require('node:assert');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-    signServiceAccountJwt,
-    aggregateTimeSeries,
+    DEFAULT_QUERY_SIGNATURE,
+    normalizeCookieInput,
+    parseUsageResponse,
     formatQuotaError,
-    fetchQuotaSnapshot,
-    clearTokenCache
-} = require('../src/gcpQuotaClient');
+    fetchQuotaSnapshot
+} = require('../src/geminiWebClient');
 const {
     renderVariantSvg,
     formatDuration
@@ -55,111 +54,124 @@ function verifyManifestAndLocales() {
     console.log('[PASS] Manifest, icons, PI paths, and all 14 language files verified.');
 }
 
-function verifyJwtSigning() {
-    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
-        modulusLength: 2048,
-        publicKeyEncoding: { type: 'spki', format: 'pem' },
-        privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
-    });
+function verifyCookieNormalization() {
+    // 1. Plain cookie
+    assert.strictEqual(
+        normalizeCookieInput('__Secure-1PSID=abc; __Secure-1PSIDTS=xyz'),
+        '__Secure-1PSID=abc; __Secure-1PSIDTS=xyz'
+    );
 
-    const jwt = signServiceAccountJwt({
-        client_email: 'quota-reader@test-project.iam.gserviceaccount.com',
-        private_key: privateKey,
-        private_key_id: 'key-123'
-    }, 'https://www.googleapis.com/auth/monitoring.read', 1700000000);
+    // 2. Cookie: header prefix
+    assert.strictEqual(
+        normalizeCookieInput('Cookie: __Secure-1PSID=abc; SID=123\r\n'),
+        '__Secure-1PSID=abc; SID=123'
+    );
 
-    const parts = jwt.split('.');
-    assert.strictEqual(parts.length, 3, 'JWT must have 3 parts');
-    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    assert.strictEqual(header.alg, 'RS256');
-    assert.strictEqual(header.kid, 'key-123');
-    assert.strictEqual(payload.iss, 'quota-reader@test-project.iam.gserviceaccount.com');
-    assert.strictEqual(payload.exp - payload.iat, 3600);
+    // 3. Chrome DevTools Copy as cURL (bash) -b '...'
+    const curlBashB = `curl 'https://gemini.google.com/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery' \\
+      -H 'accept: application/json' \\
+      -b '__Secure-1PSID=bash_b; __Secure-1PSIDTS=ts_b'`;
+    assert.strictEqual(normalizeCookieInput(curlBashB), '__Secure-1PSID=bash_b; __Secure-1PSIDTS=ts_b');
 
-    const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(`${parts[0]}.${parts[1]}`);
-    verifier.end();
-    assert.strictEqual(verifier.verify(publicKey, parts[2], 'base64url'), true, 'RS256 signature must verify');
-    console.log('[PASS] Service Account RS256 JWT generation & signature verified.');
+    // 4. Chrome DevTools Copy as cURL (bash) -H 'cookie: ...'
+    const curlBashH = `curl 'https://gemini.google.com/usage' -H 'cookie: __Secure-1PSID=bash_h; SID=s1' -H 'referer: https://gemini.google.com/usage'`;
+    assert.strictEqual(normalizeCookieInput(curlBashH), '__Secure-1PSID=bash_h; SID=s1');
+
+    // 5. Chrome DevTools Copy as cURL (cmd) with ^ line continuations & ^"
+    const curlCmd = `curl ^"https://gemini.google.com/usage^" ^\r\n  -H ^"cookie: __Secure-1PSID=cmd_1; SID=cmd_2^"`;
+    assert.strictEqual(normalizeCookieInput(curlCmd), '__Secure-1PSID=cmd_1; SID=cmd_2');
+
+    // 6. Chrome DevTools Copy as fetch
+    const fetchSnippet = `fetch("https://gemini.google.com/usage", { "headers": { "cookie": "__Secure-1PSID=fetch_1; SID=fetch_2" } });`;
+    assert.strictEqual(normalizeCookieInput(fetchSnippet), '__Secure-1PSID=fetch_1; SID=fetch_2');
+
+    console.log('[PASS] Cookie/cURL/fetch normalization verified.');
 }
 
-async function verifyMonitoringParsingAndClient() {
-    const nowMs = Date.UTC(2026, 10, 30, 12, 0, 0);
-    const fiveHoursMs = 5 * 3600 * 1000;
+async function verifyGeminiWebParsingAndClient() {
+    const nowMs = Date.parse('2026-10-15T01:43:53.558Z');
 
-    // Normal aggregation test
-    const agg = aggregateTimeSeries({
-        timeSeries: [
-            {
-                points: [
-                    { interval: { startTime: new Date(nowMs - 2 * 3600 * 1000).toISOString() }, value: { int64Value: '40' } },
-                    { interval: { startTime: new Date(nowMs - 1 * 3600 * 1000).toISOString() }, value: { doubleValue: 35.4 } }
-                ]
+    // 1. CodexBar-compatible XSSI fixture with unrelated errors
+    const xssiFixture = `)]}'
+[{"data":{"viewer":{"rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[
+  {"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.24,
+   "gxu":{"windowRefreshesAt":"2026-10-15T05:43:53.558200Z"}},
+  {"poolType":"GXU_WEEKLY","percentageUsed":0.01786011,
+   "gxu":{"windowRefreshesAt":"2026-10-21T04:43:53.558273Z"}}
+]}}}},"errors":[{"message":"Unrelated upsell unavailable"}]}]`;
+
+    const parsed = parseUsageResponse(200, xssiFixture, nowMs);
+    assert.strictEqual(parsed.planName, 'Google AI Pro');
+    assert.strictEqual(parsed.fiveHour.available, true);
+    assert.strictEqual(parsed.fiveHour.usedPct, 24);
+    assert.strictEqual(parsed.fiveHour.remainingPct, 76);
+    assert.strictEqual(parsed.fiveHour.resetSeconds, 4 * 3600);
+    assert.strictEqual(parsed.weekly.available, true);
+    assert.strictEqual(parsed.weekly.remainingPct, 98);
+    assert(parsed.weekly.resetSeconds > 6 * 86400);
+
+    // 2. Null window + unknown reset timestamp
+    const partialBody = JSON.stringify([{
+        data: {
+            viewer: {
+                rpcs: {
+                    getUsageInfo: {
+                        subscriptionTier: 'UNRECOGNIZED',
+                        pools: [
+                            { poolType: 'GXU_FIVE_HOURLY', percentageUsed: null },
+                            { poolType: 'GXU_WEEKLY', percentageUsed: 0, gxu: { windowRefreshesAt: 'unknown' } }
+                        ]
+                    }
+                }
             }
-        ]
-    }, fiveHoursMs, nowMs);
-    assert.strictEqual(agg.total, 75);
-    assert.strictEqual(agg.resetSeconds, 3 * 3600);
+        }
+    }]);
+    const partial = parseUsageResponse(200, partialBody, nowMs);
+    assert.strictEqual(partial.fiveHour.available, false);
+    assert.strictEqual(partial.fiveHour.remainingPct, null);
+    assert.strictEqual(partial.weekly.available, true);
+    assert.strictEqual(partial.weekly.remainingPct, 100);
+    assert.strictEqual(partial.weekly.resetSeconds, null);
 
-    // Zero usage test
-    const zeroAgg = aggregateTimeSeries({ timeSeries: [] }, fiveHoursMs, nowMs);
-    assert.strictEqual(zeroAgg.total, 0);
-    assert(zeroAgg.resetSeconds >= 60);
+    // 3. Error cases
+    assert.throws(() => parseUsageResponse(200, JSON.stringify([{ data: { viewer: { rpcs: { getUsageInfo: { pools: [] } } } } }]), nowMs), (e) => e.code === 'NO_DATA');
+    assert.throws(() => parseUsageResponse(200, JSON.stringify([{ data: { viewer: null } }]), nowMs), (e) => e.code === 'AUTH_ERR');
+    assert.throws(() => parseUsageResponse(200, '<!DOCTYPE html><html>Sign in</html>', nowMs), (e) => e.code === 'AUTH_ERR');
+    assert.throws(() => parseUsageResponse(429, '', nowMs), (e) => e.code === '429_LIM');
+    assert.throws(() => parseUsageResponse(503, '<html>Unavailable</html>', nowMs), (e) => e.code === '5XX_ERR');
 
-    // Mocked end-to-end fetchQuotaSnapshot in oauth_refresh mode
-    clearTokenCache();
+    // 4. End-to-end mocked fetchQuotaSnapshot in gemini_web mode
     const mockHttp = {
-        async postForm(url, form) {
-            assert.strictEqual(url, 'https://oauth2.googleapis.com/token');
-            assert.strictEqual(form.grant_type, 'refresh_token');
-            return { access_token: 'mock-access-token', expires_in: 3600 };
-        },
-        async requestJson(url) {
-            if (url.includes('quotaInfos')) {
-                return {
-                    quotaInfos: [
-                        { metric: 'generativelanguage.googleapis.com/generate_requests', refreshInterval: 'DAY', dimensionsInfos: [{ details: { value: '1200' } }] }
-                    ]
-                };
-            }
-            if (url.includes('quota%2Frate%2Fnet_usage')) {
-                return {
-                    timeSeries: [
-                        { points: [{ interval: { startTime: new Date(nowMs - 3600 * 1000).toISOString() }, value: { int64Value: '50' } }] }
-                    ]
-                };
-            }
-            return { timeSeries: [] };
+        async requestText(url, opts) {
+            assert(url.includes('GEMINI_WEB_GRAPHQL/executeQuery'));
+            assert(url.includes(encodeURIComponent(DEFAULT_QUERY_SIGNATURE)));
+            assert.strictEqual(opts.headers.Cookie, '__Secure-1PSID=test_sid');
+            assert.strictEqual(opts.headers.Referer, 'https://gemini.google.com/usage');
+            return { status: 200, headers: {}, rawBody: xssiFixture };
         }
     };
 
-    const snap = await fetchQuotaSnapshot({
-        authMode: 'oauth_refresh',
-        projectId: 'my-ai-proj',
-        oauthClientId: 'cid',
-        oauthRefreshToken: 'rtok',
-        limit5h: 0,
-        limitWeekly: 0
+    const liveSnap = await fetchQuotaSnapshot({
+        mode: 'gemini_web',
+        cookie: `Cookie: __Secure-1PSID=test_sid`
     }, { nowMs, http: mockHttp });
 
-    assert.strictEqual(snap.ok, true);
-    assert.strictEqual(snap.isDemo, false);
-    assert.strictEqual(snap.fiveHour.used, 50);
-    assert.strictEqual(snap.fiveHour.limit, 250); // 1200 * 5 / 24 = 250
-    assert.strictEqual(snap.fiveHour.remainingPct, 80);
-    assert.strictEqual(snap.weekly.limit, 8400); // 1200 * 7 = 8400
-    assert.strictEqual(snap.limitSource, 'auto');
+    assert.strictEqual(liveSnap.ok, true);
+    assert.strictEqual(liveSnap.isDemo, false);
+    assert.strictEqual(liveSnap.planName, 'Google AI Pro');
+    assert.strictEqual(liveSnap.fiveHour.remainingPct, 76);
+    assert.strictEqual(liveSnap.weekly.remainingPct, 98);
 
-    // Error code mapping
-    assert.strictEqual(formatQuotaError({ code: '403_IAM', message: 'denied' }).errorCode, '403 IAM');
+    // 5. Error code formatting
+    assert.strictEqual(formatQuotaError({ code: 'AUTH_ERR', message: 'expired' }).errorCode, 'AUTH ERR');
     assert.strictEqual(formatQuotaError({ code: 'PROXY_ERR', message: 'bad proxy' }).errorCode, 'PROXY ERR');
 
-    // Demo mode test
-    const demo1 = await fetchQuotaSnapshot({ authMode: 'demo' }, { manual: true, nowMs });
-    assert.strictEqual(demo1.ok, true);
-    assert.strictEqual(demo1.isDemo, true);
-    console.log('[PASS] Cloud Monitoring parsing, auto-limit discovery, error mapping, and demo mode verified.');
+    // 6. Demo mode
+    const demoSnap = await fetchQuotaSnapshot({ mode: 'demo' }, { manual: true, nowMs });
+    assert.strictEqual(demoSnap.ok, true);
+    assert.strictEqual(demoSnap.isDemo, true);
+
+    console.log('[PASS] Gemini web GraphQL parsing, error handling, and client fetch verified.');
 }
 
 function assertSvgTiny12(dataUri, label) {
@@ -173,7 +185,6 @@ function assertSvgTiny12(dataUri, label) {
     for (const token of forbidden) {
         assert(!svg.includes(token), `${label}: forbidden SVG Tiny 1.2 feature "${token}"`);
     }
-    // Check no raw hex colors inside attributes
     assert(!/#[0-9a-fA-F]{3,8}/.test(svg), `${label}: hex color found, must use rgb(...)`);
     return svg;
 }
@@ -186,52 +197,52 @@ function verifySvgRenderersAndGeneratePreview() {
 
     const states = [
         {
-            label: 'Healthy (78% / 64%)',
+            label: 'Healthy Live (76% / 98%)',
             state: {
                 ok: true, isDemo: false, updatedAt: Date.now(),
-                fiveHour: { used: 110, limit: 500, remainingPct: 78, resetSeconds: 15120 },
-                weekly: { used: 1800, limit: 5000, remainingPct: 64, resetSeconds: 280800 }
+                fiveHour: { available: true, remainingPct: 76, resetSeconds: 14400 },
+                weekly: { available: true, remainingPct: 98, resetSeconds: 520000 }
             }
         },
         {
-            label: 'Warning (34% / 42%)',
+            label: 'Warning Demo (34% / 42%)',
             state: {
                 ok: true, isDemo: true, updatedAt: Date.now(),
-                fiveHour: { used: 330, limit: 500, remainingPct: 34, resetSeconds: 3200 },
-                weekly: { used: 2900, limit: 5000, remainingPct: 42, resetSeconds: 180000 }
+                fiveHour: { available: true, remainingPct: 34, resetSeconds: 3200 },
+                weekly: { available: true, remainingPct: 42, resetSeconds: 180000 }
             }
         },
         {
             label: 'Critical (8% / 15%)',
             state: {
                 ok: true, isDemo: false, updatedAt: Date.now(),
-                fiveHour: { used: 460, limit: 500, remainingPct: 8, resetSeconds: 900 },
-                weekly: { used: 4250, limit: 5000, remainingPct: 15, resetSeconds: 90000 }
+                fiveHour: { available: true, remainingPct: 8, resetSeconds: 900 },
+                weekly: { available: true, remainingPct: 15, resetSeconds: 90000 }
             }
         },
         {
-            label: 'Full (100% / 100%)',
+            label: 'Partial / Unknown Reset (null 5H, 100% WK w/ null reset)',
             state: {
                 ok: true, isDemo: false, updatedAt: Date.now(),
-                fiveHour: { used: 0, limit: 500, remainingPct: 100, resetSeconds: 18000 },
-                weekly: { used: 0, limit: 5000, remainingPct: 100, resetSeconds: 604800 }
+                fiveHour: { available: false, remainingPct: null, resetSeconds: null },
+                weekly: { available: true, remainingPct: 100, resetSeconds: null }
             }
         },
         {
             label: 'Zero (0% / 0%)',
             state: {
                 ok: true, isDemo: false, updatedAt: Date.now(),
-                fiveHour: { used: 500, limit: 500, remainingPct: 0, resetSeconds: 600 },
-                weekly: { used: 5000, limit: 5000, remainingPct: 0, resetSeconds: 7200 }
+                fiveHour: { available: true, remainingPct: 0, resetSeconds: 600 },
+                weekly: { available: true, remainingPct: 0, resetSeconds: 7200 }
             }
         },
         {
             label: 'Syncing',
-            state: { ok: true, syncing: true, fiveHour: { remainingPct: 78, resetSeconds: 100 }, weekly: { remainingPct: 64 } }
+            state: { ok: true, syncing: true, fiveHour: { remainingPct: 76, resetSeconds: 100 }, weekly: { remainingPct: 98 } }
         },
         {
-            label: 'Error (403 IAM)',
-            state: { ok: false, errorCode: '403 IAM', errorMessage: 'Missing monitoring.viewer' }
+            label: 'Error (AUTH ERR)',
+            state: { ok: false, errorCode: 'AUTH ERR', errorMessage: 'Cookie expired' }
         }
     ];
 
@@ -270,7 +281,7 @@ h3{font-size:14px;color:#94a3b8;margin:18px 0 8px;}
 .card{background:#111827;border:1px solid #334155;border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;}
 .tag{font-size:11px;font-weight:bold;color:#60a5fa;letter-spacing:1px;}
 </style></head><body>
-<h1>StreamDock Google AI Pro Quota — 方案 2 独立双键预览 (144×144)</h1>
+<h1>StreamDock Google AI Pro Quota — gemini.google.com/usage 双键预览 (144×144)</h1>
 ${previewRows.join('\n')}
 </body></html>`;
 
@@ -280,8 +291,8 @@ ${previewRows.join('\n')}
 
 (async () => {
     verifyManifestAndLocales();
-    verifyJwtSigning();
-    await verifyMonitoringParsingAndClient();
+    verifyCookieNormalization();
+    await verifyGeminiWebParsingAndClient();
     verifySvgRenderersAndGeneratePreview();
     console.log('ALL VERIFICATION TESTS PASSED.');
 })().catch((err) => {

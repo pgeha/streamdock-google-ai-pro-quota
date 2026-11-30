@@ -179,19 +179,30 @@ function requestDirect(targetUrl, options) {
 }
 
 /**
+ * Execute an HTTP/HTTPS request with optional proxy support and return raw { status, headers, rawBody }.
+ * Does not throw on non-2xx HTTP status codes so callers can inspect redirects, HTML walls, or XSSI prefixes.
+ * @param {string} urlStr
+ * @param {{ method?: string, headers?: Record<string, string>, body?: string, proxyUrl?: string, timeoutMs?: number }} [options]
+ * @returns {Promise<{ status: number, headers: object, rawBody: string }>}
+ */
+async function requestText(urlStr, options = {}) {
+    const targetUrl = new URL(urlStr);
+    const proxyUrl = resolveProxyUrl(options.proxyUrl);
+    const reqHeaders = Object.assign({ Accept: 'application/json' }, options.headers || {});
+
+    return proxyUrl && targetUrl.protocol === 'https:'
+        ? requestOverTunnel(targetUrl, proxyUrl, { ...options, headers: reqHeaders })
+        : requestDirect(targetUrl, { ...options, headers: reqHeaders });
+}
+
+/**
  * Execute an HTTP/HTTPS JSON request with optional proxy support.
  * @param {string} urlStr
  * @param {{ method?: string, headers?: Record<string, string>, body?: string, proxyUrl?: string, timeoutMs?: number }} [options]
  * @returns {Promise<any>}
  */
 async function requestJson(urlStr, options = {}) {
-    const targetUrl = new URL(urlStr);
-    const proxyUrl = resolveProxyUrl(options.proxyUrl);
-    const reqHeaders = Object.assign({ Accept: 'application/json' }, options.headers || {});
-
-    const res = proxyUrl && targetUrl.protocol === 'https:'
-        ? await requestOverTunnel(targetUrl, proxyUrl, { ...options, headers: reqHeaders })
-        : await requestDirect(targetUrl, { ...options, headers: reqHeaders });
+    const res = await requestText(urlStr, options);
 
     let parsed = null;
     if (res.rawBody) {
@@ -235,6 +246,7 @@ function postForm(urlStr, formParams, options = {}) {
 module.exports = {
     resolveProxyUrl,
     makeHttpError,
+    requestText,
     requestJson,
     postForm
 };

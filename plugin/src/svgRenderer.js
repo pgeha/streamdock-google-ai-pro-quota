@@ -128,9 +128,11 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
     const padX = Math.round(w * 0.095);
     const innerW = w - padX * 2;
 
-    const metric = scope === 'weekly' ? state.weekly : state.fiveHour;
-    const pct = metric.remainingPct;
-    const statusColor = getStatusColor(pct);
+    const metric = (scope === 'weekly' ? state.weekly : state.fiveHour) || {};
+    const isAvailable = metric.available !== false && typeof metric.remainingPct === 'number' && Number.isFinite(metric.remainingPct);
+    const pct = isAvailable ? Math.max(0, Math.min(100, Math.round(metric.remainingPct))) : null;
+    const statusColor = isAvailable ? getStatusColor(pct) : COLORS.textMuted;
+    const pctDisplay = isAvailable ? `${pct}%` : '--%';
     const title = scope === 'weekly' ? 'WK QUOTA' : '5H QUOTA';
     const badgeText = state.isDemo ? 'DEMO' : 'LIVE';
     const badgeColor = state.isDemo ? COLORS.gYellow : COLORS.green;
@@ -143,9 +145,13 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
 
     const barH = Math.max(10, Math.round(s * 0.105));
     const barY = Math.round(h * 0.65);
-    const fillW = Math.max(pct > 0 ? barH : 0, Math.round((innerW * pct) / 100));
+    const fillW = isAvailable && pct > 0 ? Math.max(barH, Math.round((innerW * pct) / 100)) : 0;
+    const fillRect = fillW > 0
+        ? `<rect x="${padX}" y="${barY}" width="${fillW}" height="${barH}" rx="${Math.round(barH / 2)}" fill="${statusColor}"/>`
+        : '';
 
-    const resetTxt = escapeXml(formatDuration(metric.resetSeconds));
+    const hasReset = typeof metric.resetSeconds === 'number' && Number.isFinite(metric.resetSeconds);
+    const resetTxt = hasReset ? escapeXml(formatDuration(metric.resetSeconds)) : '--';
     const syncClock = escapeXml(formatClockTime(state.updatedAt));
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
@@ -153,9 +159,9 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
         buildGoogleAccentStripe(padX, stripeY, innerW, stripeH) +
         `<text x="${padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${COLORS.textWhite}">${title}</text>` +
         `<text x="${w - padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${badgeColor}" text-anchor="end">${badgeText}</text>` +
-        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.55)}" font-family="Arial, Helvetica, sans-serif" font-size="${heroFs}" font-weight="bold" fill="${statusColor}" text-anchor="middle">${pct}%</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.55)}" font-family="Arial, Helvetica, sans-serif" font-size="${heroFs}" font-weight="bold" fill="${statusColor}" text-anchor="middle">${pctDisplay}</text>` +
         `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="${Math.round(barH / 2)}" fill="${COLORS.track}"/>` +
-        `<rect x="${padX}" y="${barY}" width="${fillW}" height="${barH}" rx="${Math.round(barH / 2)}" fill="${statusColor}"/>` +
+        fillRect +
         `<text x="${padX}" y="${Math.round(h * 0.915)}" font-family="Arial, Helvetica, sans-serif" font-size="${footerFs}" font-weight="bold" fill="${COLORS.textWhite}">RST ${resetTxt}</text>` +
         `<text x="${w - padX}" y="${Math.round(h * 0.915)}" font-family="Arial, Helvetica, sans-serif" font-size="${footerFs}" font-weight="bold" fill="${COLORS.textMuted}" text-anchor="end">${syncClock}</text>` +
         `</svg>`;

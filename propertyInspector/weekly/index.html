@@ -39,70 +39,31 @@
 
         <div class="pi-card">
             <div class="mb-2">
-                <label class="form-label">数据源 / 认证方式</label>
-                <select id="authMode" class="form-select">
-                    <option value="demo">演示模式（开箱预览 3 套 UI 与点按刷新）</option>
-                    <option value="service_account">Google Cloud Service Account JSON</option>
-                    <option value="oauth_refresh">OAuth2 / ADC Refresh Token</option>
-                    <option value="access_token">Bearer Access Token（临时调试）</option>
+                <label class="form-label">数据源模式</label>
+                <select id="mode" class="form-select">
+                    <option value="gemini_web">Gemini 网页 Cookie（gemini.google.com/usage）</option>
+                    <option value="demo">演示模式（无需 Cookie 预览效果）</option>
                 </select>
             </div>
 
-            <div id="secDemo" class="form-text-muted mb-2">
-                当前使用内置模拟配额数据，方便预览方案 2 仪表板 UI 与点按刷新效果；切换上方认证方式可接入真实 Google Cloud / Vertex AI 官方 API。
+            <div id="secDemo" class="form-text-muted mb-1">
+                当前为演示模式，可先预览「5小时限额 / 周限额」双按键效果与点按刷新。若要读取您的 Google AI Pro 真实余量，请切换为「Gemini 网页 Cookie」。
             </div>
 
-            <div id="secGcpCommon" class="hidden">
-                <div class="mb-2">
-                    <label class="form-label">GCP Project ID</label>
-                    <input type="text" id="projectId" class="form-control" placeholder="例如 my-ai-project-123（SA JSON 可自动读取）">
+            <div id="secGeminiWeb" class="hidden">
+                <button id="btnOpenUsage" type="button" class="btn btn-outline-info btn-sm w-100 mb-2">
+                    打开 gemini.google.com/usage 登录页
+                </button>
+                <div class="guide-steps">
+                    <ol>
+                        <li>点击上方按钮并在浏览器登录您的 Google AI Pro 账号</li>
+                        <li>按 <code>F12</code> 打开开发者工具 → 切换到 <b>Network（网络）</b> 并刷新页面</li>
+                        <li>找到 <code>executeQuery</code> 请求 → 右键 <b>复制 → 复制为 cURL</b>（或只复制请求头里的 <code>Cookie</code>），直接粘贴到下方即可自动提取</li>
+                    </ol>
                 </div>
-                <div class="mb-2">
-                    <label class="form-label">监控服务目标</label>
-                    <select id="service" class="form-select">
-                        <option value="generativelanguage.googleapis.com">Gemini API (generativelanguage.googleapis.com)</option>
-                        <option value="aiplatform.googleapis.com">Vertex AI (aiplatform.googleapis.com)</option>
-                        <option value="both">两者合并统计 (Gemini + Vertex AI)</option>
-                    </select>
-                </div>
-            </div>
-
-            <div id="secServiceAccount" class="hidden">
-                <div class="mb-2">
-                    <label class="form-label">Service Account JSON 文件路径</label>
-                    <input type="text" id="serviceAccountPath" class="form-control mb-1" placeholder="选择或填写 .json 密钥文件路径">
-                    <input type="file" id="saFilePicker" class="form-control form-control-sm" accept=".json">
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">或直接粘贴 Service Account JSON</label>
-                    <textarea id="serviceAccountJson" class="form-control" rows="3" placeholder='{"type":"service_account",...}'></textarea>
-                </div>
-            </div>
-
-            <div id="secOAuth" class="hidden">
-                <div class="mb-2">
-                    <label class="form-label">ADC / OAuth JSON 文件路径（可选）</label>
-                    <input type="text" id="oauthJsonPath" class="form-control mb-1" placeholder="例如 application_default_credentials.json">
-                    <input type="file" id="oauthFilePicker" class="form-control form-control-sm" accept=".json">
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">Client ID</label>
-                    <input type="text" id="oauthClientId" class="form-control" placeholder="xxx.apps.googleusercontent.com">
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">Client Secret</label>
-                    <input type="password" id="oauthClientSecret" class="form-control" placeholder="GOCSPX-...">
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">Refresh Token</label>
-                    <input type="password" id="oauthRefreshToken" class="form-control" placeholder="1//...">
-                </div>
-            </div>
-
-            <div id="secAccessToken" class="hidden">
-                <div class="mb-2">
-                    <label class="form-label">Bearer Access Token</label>
-                    <textarea id="accessToken" class="form-control" rows="2" placeholder="ya29.a0..."></textarea>
+                <div class="mb-1">
+                    <label class="form-label">Cookie 或 cURL 内容（自动提取 Cookie）</label>
+                    <textarea id="cookie" class="form-control" rows="4" placeholder="可直接粘贴整段 curl 'https://gemini.google.com/...' 或 __Secure-1PSID=...; __Secure-1PSIDTS=..."></textarea>
                 </div>
             </div>
         </div>
@@ -110,27 +71,24 @@
         <div class="pi-card">
             <div class="row g-2 mb-2">
                 <div class="col-6">
-                    <label class="form-label">5H 上限（0=自动）</label>
-                    <input type="num" id="limit5h" class="form-control" value="0">
+                    <label class="form-label">HTTP 代理（可选）</label>
+                    <input type="text" id="proxyUrl" class="form-control" placeholder="http://127.0.0.1:7890">
                 </div>
-                <div class="col-6">
-                    <label class="form-label">周上限（0=自动）</label>
-                    <input type="num" id="limitWeekly" class="form-control" value="0">
-                </div>
-            </div>
-            <div class="row g-2 mb-2">
                 <div class="col-6">
                     <label class="form-label">自动刷新间隔（秒）</label>
                     <input type="num" id="refreshIntervalSec" class="form-control" value="300">
                 </div>
-                <div class="col-6">
-                    <label class="form-label">HTTP 代理（可选）</label>
-                    <input type="text" id="proxyUrl" class="form-control" placeholder="http://127.0.0.1:7890">
-                </div>
             </div>
-            <div class="d-grid gap-2 mt-2">
-                <button id="btnSave" class="btn btn-primary btn-sm">保存配置并立即刷新</button>
-                <button id="btnRefresh" class="btn btn-outline-light btn-sm">手动点按刷新</button>
+            <details class="mb-2">
+                <summary class="form-text-muted" style="cursor:pointer;">高级选项（一般无需修改）</summary>
+                <div class="mt-2">
+                    <label class="form-label">Query Signature</label>
+                    <input type="text" id="querySignature" class="form-control" placeholder="留空使用默认签名">
+                </div>
+            </details>
+            <div class="d-grid gap-2">
+                <button id="btnSave" type="button" class="btn btn-primary btn-sm">保存配置并立即刷新</button>
+                <button id="btnRefresh" type="button" class="btn btn-outline-light btn-sm">手动点按刷新</button>
             </div>
         </div>
     </div>

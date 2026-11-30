@@ -1,15 +1,17 @@
 // ============================================================
 // Google AI Pro Quota — StreamDock Plugin Backend (SDK v3)
+// Data source: https://gemini.google.com/usage (Web GraphQL)
 // Two independent Scheme-2 actions: fiveh (5H) & weekly (WK)
 // ============================================================
 const { Plugins, Actions, log } = require('./utils/plugin');
 const {
+    USAGE_PAGE_URL,
     DEFAULT_CONFIG,
-    clearTokenCache,
+    normalizeCookieInput,
     formatQuotaError,
     buildDemoSnapshot,
     fetchQuotaSnapshot
-} = require('./src/gcpQuotaClient');
+} = require('./src/geminiWebClient');
 const { renderVariantSvg } = require('./src/svgRenderer');
 
 const plugin = new Plugins();
@@ -17,9 +19,9 @@ const plugin = new Plugins();
 // Active key registry: context -> { variant, width, height }
 const activeKeys = new Map();
 
-// Shared runtime state across all 3 action variants
+// Shared runtime state across both action variants
 let globalConfig = { ...DEFAULT_CONFIG };
-let currentSnapshot = buildDemoSnapshot(globalConfig);
+let currentSnapshot = buildDemoSnapshot();
 let isSyncing = false;
 let inFlightPromise = null;
 let pollTimer = null;
@@ -86,11 +88,11 @@ function startTimers() {
         countdownTimer = setInterval(() => {
             if (!currentSnapshot || !currentSnapshot.ok || isSyncing) return;
             let changed = false;
-            if (currentSnapshot.fiveHour?.resetSeconds > 0) {
+            if (typeof currentSnapshot.fiveHour?.resetSeconds === 'number' && currentSnapshot.fiveHour.resetSeconds > 0) {
                 currentSnapshot.fiveHour.resetSeconds = Math.max(0, currentSnapshot.fiveHour.resetSeconds - 60);
                 changed = true;
             }
-            if (currentSnapshot.weekly?.resetSeconds > 0) {
+            if (typeof currentSnapshot.weekly?.resetSeconds === 'number' && currentSnapshot.weekly.resetSeconds > 0) {
                 currentSnapshot.weekly.resetSeconds = Math.max(0, currentSnapshot.weekly.resetSeconds - 60);
                 changed = true;
             }
@@ -136,8 +138,7 @@ async function refreshQuota({ manual = false, triggerContext = null } = {}) {
 plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
     const incoming = settings && typeof settings === 'object' ? settings : {};
     globalConfig = Object.assign({}, DEFAULT_CONFIG, incoming);
-    clearTokenCache();
-    log.info('didReceiveGlobalSettings loaded, authMode =', globalConfig.authMode);
+    log.info('didReceiveGlobalSettings loaded, mode =', globalConfig.mode);
     if (activeKeys.size > 0) {
         startTimers();
         refreshQuota({ manual: false });
@@ -153,7 +154,7 @@ function updateContextDimensions(context, variant, payload = {}) {
 }
 
 /**
- * Factory creating each of the 3 UI variant action handlers.
+ * Factory creating each of the 2 UI variant action handlers.
  */
 function createQuotaAction(variant) {
     return new Actions({
@@ -186,13 +187,16 @@ function createQuotaAction(variant) {
         sendToPlugin({ context, payload }) {
             if (!payload || typeof payload !== 'object') return;
             if (payload.cmd === 'saveGlobalConfig' && payload.config) {
-                globalConfig = Object.assign({}, DEFAULT_CONFIG, payload.config);
-                clearTokenCache();
+                const nextConfig = Object.assign({}, DEFAULT_CONFIG, payload.config);
+                nextConfig.cookie = normalizeCookieInput(nextConfig.cookie);
+                globalConfig = nextConfig;
                 plugin.setGlobalSettings(globalConfig);
                 startTimers();
                 refreshQuota({ manual: true, triggerContext: context });
             } else if (payload.cmd === 'manualRefresh') {
                 refreshQuota({ manual: true, triggerContext: context });
+            } else if (payload.cmd === 'openUsagePage') {
+                plugin.openUrl(USAGE_PAGE_URL);
             } else if (payload.cmd === 'requestStatus') {
                 pushStatusToPI();
             }
