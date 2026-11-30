@@ -2,5 +2,6 @@ plugin/node_modules/
 plugin/build/
 plugin/build-keepalive/
 plugin/log/
+plugin/test/ui-preview.html
 release/
 *.key.json

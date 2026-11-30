@@ -1,35 +1,93 @@
 {
   "SDKVersion": 3,
-  "Author": "YourName",
-  "Name": "Counter",
-  "Description": "A click-counter example plugin. Replace with your own plugin.",
-  "Category": "Counter",
+  "Author": "StreamDock Dev",
+  "Name": "Google AI Pro Quota",
+  "Description": "Monitor Google AI Pro / Google Cloud Vertex AI quota usage with tap-to-refresh and 3 clear-font graphical UI styles",
+  "Category": "Google AI Pro",
   "Icon": "static/App-logo.svg",
   "CategoryIcon": "static/App-logo.svg",
-  "URL": "https://example.com",
+  "URL": "https://console.cloud.google.com/iam-admin/quotas",
   "Version": "1.0.0",
   "CodePathWin": "plugin/index.js",
   "CodePathMac": "plugin/index.js",
   "OS": [
-    { "Platform": "windows", "MinimumVersion": "10" },
-    { "Platform": "mac", "MinimumVersion": "10.15" }
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.15"
+    }
   ],
-  "Software": { "MinimumVersion": "3.10.188.226" },
-  "Nodejs": { "Version": "20" },
+  "Software": {
+    "MinimumVersion": "3.10.188.226"
+  },
+  "Nodejs": {
+    "Version": "20"
+  },
   "Actions": [
     {
-      "UUID": "com.example.streamdock.counter.count",
-      "Name": "Counter",
-      "Tooltip": "Click to count up",
-      "Icon": "static/App-logo.svg",
-      "PropertyInspectorPath": "propertyInspector/count/index.html",
-      "Controllers": ["Keypad"],
+      "UUID": "com.googleai.streamdock.proquota.gauge",
+      "Name": "Google AI Pro (Ring Gauge)",
+      "Tooltip": "Ring Gauge UI — 5H remaining arc, weekly bar, reset countdown. Tap to refresh.",
+      "Icon": "static/icon-gauge.svg",
+      "PropertyInspectorPath": "propertyInspector/gauge/index.html",
+      "Controllers": [
+        "Keypad"
+      ],
       "DisableAutomaticStates": true,
-      "UserTitleEnabled": true,
+      "UserTitleEnabled": false,
       "SupportedInMultiActions": true,
-      "Settings": { "count": 0, "step": 1 },
+      "Settings": {},
       "States": [
-        { "Image": "static/App-logo.svg", "TitleAlignment": "center", "FontSize": "12" }
+        {
+          "Image": "static/icon-gauge.svg",
+          "TitleAlignment": "center",
+          "FontSize": "12"
+        }
+      ]
+    },
+    {
+      "UUID": "com.googleai.streamdock.proquota.bars",
+      "Name": "Google AI Pro (Dual Bars)",
+      "Tooltip": "Dual-Bar Dashboard UI — 5H & Weekly progress bars, reset countdown. Tap to refresh.",
+      "Icon": "static/icon-bars.svg",
+      "PropertyInspectorPath": "propertyInspector/bars/index.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true,
+      "Settings": {},
+      "States": [
+        {
+          "Image": "static/icon-bars.svg",
+          "TitleAlignment": "center",
+          "FontSize": "12"
+        }
+      ]
+    },
+    {
+      "UUID": "com.googleai.streamdock.proquota.minimal",
+      "Name": "Google AI Pro (Large Type)",
+      "Tooltip": "High-Contrast Large Type UI — huge percentage, weekly & reset split. Tap to refresh.",
+      "Icon": "static/icon-minimal.svg",
+      "PropertyInspectorPath": "propertyInspector/minimal/index.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true,
+      "Settings": {},
+      "States": [
+        {
+          "Image": "static/icon-minimal.svg",
+          "TitleAlignment": "center",
+          "FontSize": "12"
+        }
       ]
     }
   ]

@@ -1,14 +1,18 @@
 {
-  "Name": "Compteur",
-  "Description": "Exemple de plugin de compteur de clics",
-  "Category": "Compteur",
-  "com.example.streamdock.counter.count": {
-    "Name": "Compteur",
-    "Tooltip": "Cliquer pour incrémenter"
+  "Name": "Google AI Pro Quota",
+  "Description": "Monitor Google AI Pro / Google Cloud Vertex AI quota usage with tap-to-refresh and 3 clear-font graphical UIs",
+  "Category": "Google AI Pro",
+  "com.googleai.streamdock.proquota.gauge": {
+    "Name": "Ring Gauge (Style A)",
+    "Tooltip": "Ring Gauge UI — 5H remaining arc, weekly bar, reset countdown. Tap to refresh."
   },
-  "Localization": {
-    "Step": "Incrément",
-    "Current Count": "Compteur actuel",
-    "Reset": "Réinitialiser"
-  }
+  "com.googleai.streamdock.proquota.bars": {
+    "Name": "Dual Bars (Style B)",
+    "Tooltip": "Dual-Bar Dashboard UI — 5H & Weekly progress bars, reset countdown. Tap to refresh."
+  },
+  "com.googleai.streamdock.proquota.minimal": {
+    "Name": "Large Type (Style C)",
+    "Tooltip": "High-Contrast Large Type UI — huge percentage, weekly & reset split. Tap to refresh."
+  },
+  "Localization": {}
 }

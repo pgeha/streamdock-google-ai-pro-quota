@@ -1,85 +1,213 @@
 // ============================================================
-//  Plugin backend entry — launched by StreamDock as a Node.js child process.
-//  This is a "click counter" example. See SKILL.md for how to adapt it.
+// Google AI Pro Quota — StreamDock Plugin Backend (SDK v3)
+// Three independent actions: gauge / bars / minimal
 // ============================================================
 const { Plugins, Actions, log } = require('./utils/plugin');
+const {
+    DEFAULT_CONFIG,
+    clearTokenCache,
+    formatQuotaError,
+    buildDemoSnapshot,
+    fetchQuotaSnapshot
+} = require('./src/gcpQuotaClient');
+const { renderVariantSvg } = require('./src/svgRenderer');
 
-// Create the plugin instance (singleton). The constructor takes no arguments.
 const plugin = new Plugins();
 
-// ───────────────── Plugin-level events (optional) ─────────────────
-// Global settings received (data shared by all action instances, persisted across devices).
-plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
-    log.info('didReceiveGlobalSettings', settings);
-};
+// Active key registry: context -> { variant, width, height }
+const activeKeys = new Map();
 
-// ───────────────── Helpers ─────────────────
-// Render a number into an SVG image used as the key background (no image files to bundle).
-// IMPORTANT: URL-encode the SVG with encodeURIComponent before putting it in the data URI.
-// StreamDock runs ONE URL-decode on the value it receives, so a raw '#', '%', '<' or space
-// would be mis-decoded and the key renders blank. With proper encoding, '#' hex colors work
-// fine too (rgb(...) / color names are equally fine).
-const renderCount = (count, width, height) => {
-    const fontSize = Math.min(width, height) * 0.44;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-        <rect width="${width}" height="${height}" fill="rgb(30,30,46)"/>
-        <text x="${width / 2}" y="${height / 2 + fontSize * 0.32}" font-family="Arial" font-size="${fontSize}" font-weight="bold"
-              fill="rgb(255,255,255)" text-anchor="middle">${count}</text>
-    </svg>`;
-    return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
-};
+// Shared runtime state across all 3 action variants
+let globalConfig = { ...DEFAULT_CONFIG };
+let currentSnapshot = buildDemoSnapshot(globalConfig);
+let isSyncing = false;
+let inFlightPromise = null;
+let pollTimer = null;
+let countdownTimer = null;
+let lastSnapshotFetchedAt = 0;
 
-// ───────────────── Action: counter ─────────────────
-// Key convention: the property name (here, count) must equal the last segment
-// of the action UUID. action UUID = com.example.streamdock.counter.count → plugin.count
-plugin.count = new Actions({
-    // Default settings values; merged with persisted data into this.data[context]
-    // when the key first appears.
-    default: { count: 0, step: 1 },
-
-    dimensions: new Map(),
-
-    render(context, payload = {}) {
-        if (Number.isFinite(payload.width) && payload.width > 0 &&
-            Number.isFinite(payload.height) && payload.height > 0) {
-            this.dimensions.set(context, { width: payload.width, height: payload.height });
-        }
-        const size = this.dimensions.get(context);
-        if (!size) return;
-        plugin.setImage(context, renderCount(this.data[context].count, size.width, size.height));
-    },
-
-    // The key appears on the device: initialize the display with the current count.
-    _willAppear({ context, payload }) {
-        this.render(context, payload);
-    },
-
-    // Press and release the key: count += step → persist → refresh the display.
-    keyUp({ context, payload }) {
-        const settings = this.data[context];
-        settings.count += settings.step;
-        plugin.setSettings(context, settings);                // persist
-        this.render(context, payload);
-        plugin.showOk(context);                               // flash a checkmark on the key
-    },
-
-    // Message sent from the Property Inspector (PI) via sendToPlugin (here, the "reset" button).
-    sendToPlugin({ context, payload }) {
-        if (payload && payload.reset) {
-            const settings = this.data[context];
-            settings.count = 0;
-            plugin.setSettings(context, settings);
-            this.render(context);
-        }
-    },
-
-    // The PI changed settings and sends back didReceiveSettings: refresh the display.
-    _didReceiveSettings({ context, payload }) {
-        this.render(context, payload);
-    },
-
-    // The key is removed from the device: clean up timers and other resources here.
-    _willDisappear({ context }) {
-        this.dimensions.delete(context);
+function getRenderState() {
+    if (isSyncing) {
+        return { ...currentSnapshot, syncing: true };
     }
-});
+    return currentSnapshot;
+}
+
+function renderContext(context) {
+    const entry = activeKeys.get(context);
+    if (!entry) return;
+    const width = entry.width || 144;
+    const height = entry.height || 144;
+    const dataUri = renderVariantSvg(entry.variant, getRenderState(), width, height);
+    plugin.setImage(context, dataUri);
+}
+
+function renderAllActiveKeys() {
+    for (const context of activeKeys.keys()) {
+        renderContext(context);
+    }
+}
+
+function pushStatusToPI() {
+    if (!Actions.currentContext) return;
+    try {
+        plugin.sendToPropertyInspector({
+            type: 'quotaStatus',
+            config: globalConfig,
+            snapshot: currentSnapshot,
+            syncing: isSyncing
+        });
+    } catch (err) {
+        log.error('sendToPropertyInspector failed:', err);
+    }
+}
+
+function stopTimers() {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+    if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+    }
+}
+
+function startTimers() {
+    if (activeKeys.size === 0) return;
+
+    if (pollTimer) clearInterval(pollTimer);
+    const intervalSec = Math.max(15, Number(globalConfig.refreshIntervalSec) || 300);
+    pollTimer = setInterval(() => {
+        refreshQuota({ manual: false });
+    }, intervalSec * 1000);
+
+    if (!countdownTimer) {
+        countdownTimer = setInterval(() => {
+            if (!currentSnapshot || !currentSnapshot.ok || isSyncing) return;
+            let changed = false;
+            if (currentSnapshot.fiveHour?.resetSeconds > 0) {
+                currentSnapshot.fiveHour.resetSeconds = Math.max(0, currentSnapshot.fiveHour.resetSeconds - 60);
+                changed = true;
+            }
+            if (currentSnapshot.weekly?.resetSeconds > 0) {
+                currentSnapshot.weekly.resetSeconds = Math.max(0, currentSnapshot.weekly.resetSeconds - 60);
+                changed = true;
+            }
+            if (changed) renderAllActiveKeys();
+        }, 60000);
+    }
+}
+
+async function refreshQuota({ manual = false, triggerContext = null } = {}) {
+    if (inFlightPromise) return inFlightPromise;
+
+    isSyncing = true;
+    renderAllActiveKeys();
+    pushStatusToPI();
+
+    inFlightPromise = (async () => {
+        try {
+            const snapshot = await fetchQuotaSnapshot(globalConfig, { manual });
+            currentSnapshot = snapshot;
+            lastSnapshotFetchedAt = Date.now();
+            isSyncing = false;
+            renderAllActiveKeys();
+            pushStatusToPI();
+            if (triggerContext) plugin.showOk(triggerContext);
+            return snapshot;
+        } catch (err) {
+            log.error('fetchQuotaSnapshot error:', err);
+            currentSnapshot = formatQuotaError(err);
+            lastSnapshotFetchedAt = Date.now();
+            isSyncing = false;
+            renderAllActiveKeys();
+            pushStatusToPI();
+            if (triggerContext) plugin.showAlert(triggerContext);
+            return currentSnapshot;
+        } finally {
+            inFlightPromise = null;
+        }
+    })();
+
+    return inFlightPromise;
+}
+
+plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
+    const incoming = settings && typeof settings === 'object' ? settings : {};
+    globalConfig = Object.assign({}, DEFAULT_CONFIG, incoming);
+    clearTokenCache();
+    log.info('didReceiveGlobalSettings loaded, authMode =', globalConfig.authMode);
+    if (activeKeys.size > 0) {
+        startTimers();
+        refreshQuota({ manual: false });
+    }
+    pushStatusToPI();
+};
+
+function updateContextDimensions(context, variant, payload = {}) {
+    const prev = activeKeys.get(context) || { variant, width: 144, height: 144 };
+    const nextWidth = Number.isFinite(payload.width) && payload.width > 0 ? payload.width : prev.width;
+    const nextHeight = Number.isFinite(payload.height) && payload.height > 0 ? payload.height : prev.height;
+    activeKeys.set(context, { variant, width: nextWidth, height: nextHeight });
+}
+
+/**
+ * Factory creating each of the 3 UI variant action handlers.
+ */
+function createQuotaAction(variant) {
+    return new Actions({
+        default: {},
+
+        _willAppear({ context, payload }) {
+            updateContextDimensions(context, variant, payload);
+            renderContext(context);
+            startTimers();
+            if (Date.now() - lastSnapshotFetchedAt > 15000) {
+                refreshQuota({ manual: false });
+            }
+        },
+
+        keyUp({ context, payload }) {
+            updateContextDimensions(context, variant, payload);
+            refreshQuota({ manual: true, triggerContext: context });
+        },
+
+        _didReceiveSettings({ context, payload }) {
+            updateContextDimensions(context, variant, payload);
+            renderContext(context);
+        },
+
+        _propertyInspectorDidAppear({ context }) {
+            updateContextDimensions(context, variant);
+            pushStatusToPI();
+        },
+
+        sendToPlugin({ context, payload }) {
+            if (!payload || typeof payload !== 'object') return;
+            if (payload.cmd === 'saveGlobalConfig' && payload.config) {
+                globalConfig = Object.assign({}, DEFAULT_CONFIG, payload.config);
+                clearTokenCache();
+                plugin.setGlobalSettings(globalConfig);
+                startTimers();
+                refreshQuota({ manual: true, triggerContext: context });
+            } else if (payload.cmd === 'manualRefresh') {
+                refreshQuota({ manual: true, triggerContext: context });
+            } else if (payload.cmd === 'requestStatus') {
+                pushStatusToPI();
+            }
+        },
+
+        _willDisappear({ context }) {
+            activeKeys.delete(context);
+            if (activeKeys.size === 0) {
+                stopTimers();
+            }
+        }
+    });
+}
+
+// Property names MUST match the last segment of each action UUID in manifest.json
+plugin.gauge = createQuotaAction('gauge');
+plugin.bars = createQuotaAction('bars');
+plugin.minimal = createQuotaAction('minimal');
