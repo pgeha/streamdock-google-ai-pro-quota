@@ -6,7 +6,7 @@ const $local = false, $back = false, $dom = {
     main: $('.sdpi-wrapper')
 };
 
-const controller = QuotaPI.createController('minimal');
+const controller = QuotaPI.createController('weekly');
 
 const $propEvent = {
     didReceiveSettings() {

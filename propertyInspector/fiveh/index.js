@@ -6,7 +6,7 @@ const $local = false, $back = false, $dom = {
     main: $('.sdpi-wrapper')
 };
 
-const controller = QuotaPI.createController('gauge');
+const controller = QuotaPI.createController('fiveh');
 
 const $propEvent = {
     didReceiveSettings() {

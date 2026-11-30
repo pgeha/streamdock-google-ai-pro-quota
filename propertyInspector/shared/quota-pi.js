@@ -3,17 +3,13 @@
 
 (function (global) {
     const VARIANT_META = {
-        gauge: {
-            title: '方案 A：环形仪表风',
-            desc: '5H 环形弧线 + 周余量条 + 倒计时'
+        fiveh: {
+            title: '5小时限额（方案 2 仪表板风）',
+            desc: '独立显示 5H 剩余百分比、进度条与重置倒计时'
         },
-        bars: {
-            title: '方案 B：双进度条仪表板',
-            desc: '5H 与 WK 双条直观对比 + 同步时间'
-        },
-        minimal: {
-            title: '方案 C：高对比大字卡片',
-            desc: '超大字号主余量 + 底部分栏信息'
+        weekly: {
+            title: '周限额（方案 2 仪表板风）',
+            desc: '独立显示每周剩余百分比、进度条与重置倒计时'
         }
     };
 
@@ -145,7 +141,7 @@
                 const ts = new Date(snapshot.updatedAt || Date.now()).toLocaleTimeString();
                 els.statusDetail.textContent = `${snapshot.sourceNote || ''} · 更新于 ${ts}`;
                 els.metric5h.textContent = `${snapshot.fiveHour.remainingPct}% (${snapshot.fiveHour.used}/${snapshot.fiveHour.limit}) · ${formatReset(snapshot.fiveHour.resetSeconds)}`;
-                els.metricWk.textContent = `${snapshot.weekly.remainingPct}% (${snapshot.weekly.used}/${snapshot.weekly.limit})`;
+                els.metricWk.textContent = `${snapshot.weekly.remainingPct}% (${snapshot.weekly.used}/${snapshot.weekly.limit}) · ${formatReset(snapshot.weekly.resetSeconds)}`;
             } else {
                 els.statusBadge.className = 'status-pill status-err';
                 els.statusBadge.textContent = snapshot.errorCode || '错误';

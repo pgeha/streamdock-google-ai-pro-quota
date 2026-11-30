@@ -1,6 +1,6 @@
 // ============================================================
 // Google AI Pro Quota — StreamDock Plugin Backend (SDK v3)
-// Three independent actions: gauge / bars / minimal
+// Two independent Scheme-2 actions: fiveh (5H) & weekly (WK)
 // ============================================================
 const { Plugins, Actions, log } = require('./utils/plugin');
 const {
@@ -208,6 +208,5 @@ function createQuotaAction(variant) {
 }
 
 // Property names MUST match the last segment of each action UUID in manifest.json
-plugin.gauge = createQuotaAction('gauge');
-plugin.bars = createQuotaAction('bars');
-plugin.minimal = createQuotaAction('minimal');
+plugin.fiveh = createQuotaAction('fiveh');
+plugin.weekly = createQuotaAction('weekly');

@@ -23,7 +23,7 @@ function verifyManifestAndLocales() {
 
     assert.strictEqual(manifest.SDKVersion, 3, 'SDKVersion must be 3');
     assert.strictEqual(manifest.Nodejs.Version, '20', 'Nodejs.Version must be 20');
-    assert.strictEqual(manifest.Actions.length, 3, 'Must have 3 actions');
+    assert.strictEqual(manifest.Actions.length, 2, 'Must have 2 actions (fiveh, weekly)');
 
     const indexJs = fs.readFileSync(path.join(rootDir, 'plugin', 'index.js'), 'utf8');
     assert(fs.existsSync(path.join(rootDir, manifest.Icon)), `Missing icon ${manifest.Icon}`);
@@ -236,7 +236,7 @@ function verifySvgRenderersAndGeneratePreview() {
     ];
 
     const sizes = [[144, 144], [112, 112], [200, 200]];
-    const variants = ['gauge', 'bars', 'minimal'];
+    const variants = ['fiveh', 'weekly'];
     const previewRows = [];
 
     for (const s of states) {
@@ -245,8 +245,15 @@ function verifySvgRenderersAndGeneratePreview() {
             for (const [w, h] of sizes) {
                 const uri = renderVariantSvg(v, s.state, w, h);
                 const svg = assertSvgTiny12(uri, `${v}-${w}x${h}-${s.label}`);
+                if (v === 'fiveh' && s.state.ok && !s.state.syncing) {
+                    assert(svg.includes('5H QUOTA'), `${v}: missing 5H QUOTA label`);
+                }
+                if (v === 'weekly' && s.state.ok && !s.state.syncing) {
+                    assert(svg.includes('WK QUOTA'), `${v}: missing WK QUOTA label`);
+                }
                 if (w === 144 && h === 144) {
-                    cards.push(`<div class="card"><div class="tag">${v.toUpperCase()}</div>${svg}</div>`);
+                    const label = v === 'fiveh' ? '5H QUOTA (5小时限额)' : 'WK QUOTA (周限额)';
+                    cards.push(`<div class="card"><div class="tag">${label}</div>${svg}</div>`);
                 }
             }
         }
@@ -254,7 +261,7 @@ function verifySvgRenderersAndGeneratePreview() {
     }
 
     const previewHtml = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>StreamDock Google AI Pro — 3 UI Comparison</title>
+<html><head><meta charset="utf-8"><title>StreamDock Google AI Pro — 5H & Weekly UI</title>
 <style>
 body{background:#090b10;color:#e2e8f0;font-family:Arial,sans-serif;padding:24px;}
 h1{font-size:20px;margin-bottom:16px;}
@@ -263,12 +270,12 @@ h3{font-size:14px;color:#94a3b8;margin:18px 0 8px;}
 .card{background:#111827;border:1px solid #334155;border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;}
 .tag{font-size:11px;font-weight:bold;color:#60a5fa;letter-spacing:1px;}
 </style></head><body>
-<h1>StreamDock Google AI Pro Quota — 3 Clear-Font UI Options (144×144)</h1>
+<h1>StreamDock Google AI Pro Quota — 方案 2 独立双键预览 (144×144)</h1>
 ${previewRows.join('\n')}
 </body></html>`;
 
     fs.writeFileSync(path.join(__dirname, 'ui-preview.html'), previewHtml, 'utf8');
-    console.log('[PASS] All 3 SVG renderers passed SVG Tiny 1.2 checks across sizes & states; preview generated.');
+    console.log('[PASS] Both 5H and Weekly SVG renderers passed SVG Tiny 1.2 checks across sizes & states; preview generated.');
 }
 
 (async () => {

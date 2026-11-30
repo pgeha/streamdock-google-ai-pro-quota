@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="22" fill="rgb(10,12,18)"/>
-  <rect x="0" y="0" width="10" height="128" rx="4" fill="rgb(34,197,94)"/>
-  <text x="70" y="64" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="bold" fill="rgb(255,255,255)" text-anchor="middle">78%</text>
-  <line x1="20" y1="80" x2="116" y2="80" stroke="rgb(51,65,85)" stroke-width="2"/>
-  <text x="44" y="106" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="bold" fill="rgb(34,197,94)" text-anchor="middle">64%</text>
-  <text x="94" y="106" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="rgb(148,163,184)" text-anchor="middle">4h12</text>
-</svg>

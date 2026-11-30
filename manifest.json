@@ -2,7 +2,7 @@
   "SDKVersion": 3,
   "Author": "StreamDock Dev",
   "Name": "Google AI Pro Quota",
-  "Description": "Monitor Google AI Pro / Google Cloud Vertex AI quota usage with tap-to-refresh and 3 clear-font graphical UI styles",
+  "Description": "Monitor Google AI Pro / Google Cloud Vertex AI 5-hour and weekly quota limits with independent buttons and tap-to-refresh",
   "Category": "Google AI Pro",
   "Icon": "static/App-logo.svg",
   "CategoryIcon": "static/App-logo.svg",
@@ -28,11 +28,11 @@
   },
   "Actions": [
     {
-      "UUID": "com.googleai.streamdock.proquota.gauge",
-      "Name": "Google AI Pro (Ring Gauge)",
-      "Tooltip": "Ring Gauge UI — 5H remaining arc, weekly bar, reset countdown. Tap to refresh.",
-      "Icon": "static/icon-gauge.svg",
-      "PropertyInspectorPath": "propertyInspector/gauge/index.html",
+      "UUID": "com.googleai.streamdock.proquota.fiveh",
+      "Name": "Google AI Pro (5H Quota)",
+      "Tooltip": "5-Hour Quota — remaining percentage, progress bar & reset countdown. Tap to refresh.",
+      "Icon": "static/icon-fiveh.svg",
+      "PropertyInspectorPath": "propertyInspector/fiveh/index.html",
       "Controllers": [
         "Keypad"
       ],
@@ -42,18 +42,18 @@
       "Settings": {},
       "States": [
         {
-          "Image": "static/icon-gauge.svg",
+          "Image": "static/icon-fiveh.svg",
           "TitleAlignment": "center",
           "FontSize": "12"
         }
       ]
     },
     {
-      "UUID": "com.googleai.streamdock.proquota.bars",
-      "Name": "Google AI Pro (Dual Bars)",
-      "Tooltip": "Dual-Bar Dashboard UI — 5H & Weekly progress bars, reset countdown. Tap to refresh.",
-      "Icon": "static/icon-bars.svg",
-      "PropertyInspectorPath": "propertyInspector/bars/index.html",
+      "UUID": "com.googleai.streamdock.proquota.weekly",
+      "Name": "Google AI Pro (Weekly Quota)",
+      "Tooltip": "Weekly Quota — remaining percentage, progress bar & reset countdown. Tap to refresh.",
+      "Icon": "static/icon-weekly.svg",
+      "PropertyInspectorPath": "propertyInspector/weekly/index.html",
       "Controllers": [
         "Keypad"
       ],
@@ -63,28 +63,7 @@
       "Settings": {},
       "States": [
         {
-          "Image": "static/icon-bars.svg",
-          "TitleAlignment": "center",
-          "FontSize": "12"
-        }
-      ]
-    },
-    {
-      "UUID": "com.googleai.streamdock.proquota.minimal",
-      "Name": "Google AI Pro (Large Type)",
-      "Tooltip": "High-Contrast Large Type UI — huge percentage, weekly & reset split. Tap to refresh.",
-      "Icon": "static/icon-minimal.svg",
-      "PropertyInspectorPath": "propertyInspector/minimal/index.html",
-      "Controllers": [
-        "Keypad"
-      ],
-      "DisableAutomaticStates": true,
-      "UserTitleEnabled": false,
-      "SupportedInMultiActions": true,
-      "Settings": {},
-      "States": [
-        {
-          "Image": "static/icon-minimal.svg",
+          "Image": "static/icon-weekly.svg",
           "TitleAlignment": "center",
           "FontSize": "12"
         }

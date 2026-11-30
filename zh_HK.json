@@ -1,18 +1,14 @@
 {
   "Name": "Google AI Pro 用量監控",
-  "Description": "監控 Google AI Pro / Google Cloud Vertex AI 配額餘量，支援點按重新整理與三種清晰圖形 UI",
+  "Description": "監控 Google AI Pro / Google Cloud Vertex AI 的 5 小時與週限額餘量，支援點按重新整理",
   "Category": "Google AI Pro",
-  "com.googleai.streamdock.proquota.gauge": {
-    "Name": "環形儀表 (方案 A)",
-    "Tooltip": "環形儀表風：5小時環形餘量、週餘量進度條與重置倒數，點按立即重新整理"
+  "com.googleai.streamdock.proquota.fiveh": {
+    "Name": "5小時限額",
+    "Tooltip": "獨立顯示 5 小時剩餘百分比、進度條與重置倒數，點按立即重新整理"
   },
-  "com.googleai.streamdock.proquota.bars": {
-    "Name": "雙條儀表板 (方案 B)",
-    "Tooltip": "雙進度條儀表板風：5小時與週餘量雙條直觀對比，點按立即重新整理"
-  },
-  "com.googleai.streamdock.proquota.minimal": {
-    "Name": "大字高對比 (方案 C)",
-    "Tooltip": "高對比大字卡片風：超大字號餘量百分比 + 分欄週餘量/重置時間，點按立即重新整理"
+  "com.googleai.streamdock.proquota.weekly": {
+    "Name": "週限額",
+    "Tooltip": "獨立顯示每週剩餘百分比、進度條與重置倒數，點按立即重新整理"
   },
   "Localization": {}
 }
