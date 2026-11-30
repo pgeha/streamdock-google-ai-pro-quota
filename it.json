@@ -1,0 +1,14 @@
+{
+  "Name": "Contatore",
+  "Description": "Plugin di esempio per il conteggio dei clic",
+  "Category": "Contatore",
+  "com.example.streamdock.counter.count": {
+    "Name": "Contatore",
+    "Tooltip": "Fai clic per incrementare"
+  },
+  "Localization": {
+    "Step": "Incremento",
+    "Current Count": "Conteggio attuale",
+    "Reset": "Reimposta"
+  }
+}

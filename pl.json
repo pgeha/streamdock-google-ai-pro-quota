@@ -1,0 +1,14 @@
+{
+  "Name": "Licznik",
+  "Description": "Przykładowa wtyczka licznika kliknięć",
+  "Category": "Licznik",
+  "com.example.streamdock.counter.count": {
+    "Name": "Licznik",
+    "Tooltip": "Kliknij, aby zwiększyć licznik"
+  },
+  "Localization": {
+    "Step": "Przyrost",
+    "Current Count": "Bieżący stan licznika",
+    "Reset": "Wyzeruj"
+  }
+}

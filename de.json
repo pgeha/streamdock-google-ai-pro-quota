@@ -1,0 +1,14 @@
+{
+  "Name": "Zähler",
+  "Description": "Beispiel-Plugin für einen Klickzähler",
+  "Category": "Zähler",
+  "com.example.streamdock.counter.count": {
+    "Name": "Zähler",
+    "Tooltip": "Klicken, um hochzuzählen"
+  },
+  "Localization": {
+    "Step": "Schrittweite",
+    "Current Count": "Aktueller Zählerstand",
+    "Reset": "Zurücksetzen"
+  }
+}

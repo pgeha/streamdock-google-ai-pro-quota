@@ -1,0 +1,14 @@
+{
+  "Name": "Счётчик",
+  "Description": "Пример плагина счётчика нажатий",
+  "Category": "Счётчик",
+  "com.example.streamdock.counter.count": {
+    "Name": "Счётчик",
+    "Tooltip": "Нажмите, чтобы увеличить счётчик"
+  },
+  "Localization": {
+    "Step": "Шаг",
+    "Current Count": "Текущее значение",
+    "Reset": "Сбросить"
+  }
+}

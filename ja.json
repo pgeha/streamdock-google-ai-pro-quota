@@ -1,0 +1,14 @@
+{
+  "Name": "カウンター",
+  "Description": "クリックカウンターのサンプルプラグイン",
+  "Category": "カウンター",
+  "com.example.streamdock.counter.count": {
+    "Name": "カウンター",
+    "Tooltip": "クリックしてカウントを増やす"
+  },
+  "Localization": {
+    "Step": "増分",
+    "Current Count": "現在のカウント",
+    "Reset": "リセット"
+  }
+}
