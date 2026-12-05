@@ -16,7 +16,7 @@
                 <div class="pi-variant-title" id="variantTitle">Google AI Pro</div>
                 <div class="form-text-muted" id="variantDesc">配额监控</div>
             </div>
-            <span class="pi-variant-tag">全局共享配置</span>
+            <span class="pi-variant-tag">方案 2</span>
         </div>
 
         <div class="pi-card">
@@ -35,19 +35,35 @@
                     <div id="metricWk" class="metric-value">--</div>
                 </div>
             </div>
+            <div id="groupSummary" class="form-text-muted mt-2 hidden"></div>
         </div>
 
         <div class="pi-card">
             <div class="mb-2">
                 <label class="form-label">数据源模式</label>
                 <select id="mode" class="form-select">
+                    <option value="antigravity_cli">Antigravity CLI（本机 agy 实时额度 · 推荐）</option>
                     <option value="gemini_web">Gemini 网页 Cookie（gemini.google.com/usage）</option>
-                    <option value="demo">演示模式（无需 Cookie 预览效果）</option>
+                    <option value="demo">演示模式（无需登录预览效果）</option>
                 </select>
             </div>
 
-            <div id="secDemo" class="form-text-muted mb-1">
-                当前为演示模式，可先预览「5小时限额 / 周限额」双按键效果与点按刷新。若要读取您的 Google AI Pro 真实余量，请切换为「Gemini 网页 Cookie」。
+            <div id="secAgyCli">
+                <div class="mb-2">
+                    <label class="form-label">当前按键显示模型组（可按按键单独设置）</label>
+                    <select id="keyGroup" class="form-select">
+                        <option value="inherit">默认：Gemini 模型组（Neon / Carbon / Hydrogen）</option>
+                        <option value="gemini">Gemini 模型组（5H QUOTA / WK QUOTA）</option>
+                        <option value="3p">Claude &amp; GPT 模型组（3P 5H / 3P WK）</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">agy 可执行文件路径（留空自动检测）</label>
+                    <input type="text" id="agyPath" class="form-control" placeholder="例如 C:\Users\...\AppData\Local\agy\bin\agy.exe">
+                </div>
+                <div class="form-text-muted">
+                    通过官方 <code>agy -p "/usage" --output-format json</code> 只读查询，不消耗模型额度；点击按键即实时同步。
+                </div>
             </div>
 
             <div id="secGeminiWeb" class="hidden">
@@ -63,8 +79,12 @@
                 </div>
                 <div class="mb-1">
                     <label class="form-label">Cookie 或 cURL 内容（自动提取 Cookie）</label>
-                    <textarea id="cookie" class="form-control" rows="4" placeholder="可直接粘贴整段 curl 'https://gemini.google.com/...' 或 __Secure-1PSID=...; __Secure-1PSIDTS=..."></textarea>
+                    <textarea id="cookie" class="form-control" rows="3" placeholder="可直接粘贴整段 curl 'https://gemini.google.com/...' 或 __Secure-1PSID=..."></textarea>
                 </div>
+            </div>
+
+            <div id="secDemo" class="form-text-muted hidden">
+                当前为演示模式，可先预览「5小时限额 / 周限额」双按键效果与点按刷新。
             </div>
         </div>
 
@@ -79,8 +99,8 @@
                     <input type="num" id="refreshIntervalSec" class="form-control" value="300">
                 </div>
             </div>
-            <details class="mb-2">
-                <summary class="form-text-muted" style="cursor:pointer;">高级选项（一般无需修改）</summary>
+            <details id="secWebAdvanced" class="mb-2 hidden">
+                <summary class="form-text-muted" style="cursor:pointer;">高级选项（仅网页 Cookie 模式）</summary>
                 <div class="mt-2">
                     <label class="form-label">Query Signature</label>
                     <input type="text" id="querySignature" class="form-control" placeholder="留空使用默认签名">

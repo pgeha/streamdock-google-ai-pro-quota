@@ -80,7 +80,14 @@ function buildGoogleAccentStripe(padX, stripeY, innerW, stripeH) {
         `<rect x="${padX + (segW + gap) * 3}" y="${stripeY}" width="${lastW}" height="${stripeH}" rx="${rx}" fill="${COLORS.gGreen}"/>`;
 }
 
-function renderSyncingOrError({ scope, syncing, errorCode, width, height }) {
+function getScopeHeaderTitle(scope, activeGroup) {
+    if (activeGroup === '3p') {
+        return scope === 'weekly' ? '3P WK' : '3P 5H';
+    }
+    return scope === 'weekly' ? 'WK QUOTA' : '5H QUOTA';
+}
+
+function renderSyncingOrError({ scope, activeGroup, syncing, errorCode, width, height }) {
     const w = width;
     const h = height;
     const s = Math.min(w, h);
@@ -92,7 +99,7 @@ function renderSyncingOrError({ scope, syncing, errorCode, width, height }) {
     const mainFs = Math.max(13, Math.round(s * (syncing ? 0.19 : 0.165)));
     const subFs = Math.max(9, Math.round(s * 0.092));
     const accent = syncing ? COLORS.blue : COLORS.red;
-    const title = scope === 'weekly' ? 'WK QUOTA' : '5H QUOTA';
+    const title = getScopeHeaderTitle(scope, activeGroup);
     const statusBadge = syncing ? 'SYNC' : 'ERR';
     const mainText = syncing ? 'SYNC...' : escapeXml(errorCode || 'API ERR');
     const hintText = syncing ? 'REFRESHING' : 'TAP RETRY';
@@ -112,9 +119,11 @@ function renderSyncingOrError({ scope, syncing, errorCode, width, height }) {
  * Render Scheme 2 Dashboard Card for a single quota scope ('fiveh' | 'weekly').
  */
 function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
+    const activeGroup = state.activeGroup || 'gemini';
     if (state.syncing || !state.ok) {
         return renderSyncingOrError({
             scope,
+            activeGroup,
             syncing: !!state.syncing,
             errorCode: state.errorCode,
             width,
@@ -133,7 +142,7 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
     const pct = isAvailable ? Math.max(0, Math.min(100, Math.round(metric.remainingPct))) : null;
     const statusColor = isAvailable ? getStatusColor(pct) : COLORS.textMuted;
     const pctDisplay = isAvailable ? `${pct}%` : '--%';
-    const title = scope === 'weekly' ? 'WK QUOTA' : '5H QUOTA';
+    const title = getScopeHeaderTitle(scope, activeGroup);
     const badgeText = state.isDemo ? 'DEMO' : 'LIVE';
     const badgeColor = state.isDemo ? COLORS.gYellow : COLORS.green;
 

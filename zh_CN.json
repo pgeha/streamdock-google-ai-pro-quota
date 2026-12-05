@@ -1,6 +1,6 @@
 {
   "Name": "Google AI Pro 用量监控",
-  "Description": "监控 Google AI Pro (gemini.google.com/usage) 的 5 小时与周限额余量，支持点按刷新",
+  "Description": "监控 Antigravity CLI (agy) 与 Google AI Pro 的 5 小时与周限额余量，支持点按刷新",
   "Category": "Google AI Pro",
   "com.googleai.streamdock.proquota.fiveh": {
     "Name": "5小时限额",

@@ -1,6 +1,6 @@
 {
   "Name": "Google AI Pro Quota",
-  "Description": "Monitor Google AI Pro (gemini.google.com/usage) 5-hour and weekly quota limits with tap-to-refresh",
+  "Description": "Monitor Antigravity CLI (agy) & Google AI Pro 5-hour and weekly quota limits with tap-to-refresh",
   "Category": "Google AI Pro",
   "com.googleai.streamdock.proquota.fiveh": {
     "Name": "5H Quota",

@@ -1,6 +1,7 @@
 // ============================================================
 // Google AI Pro Quota — StreamDock Plugin Backend (SDK v3)
-// Data source: https://gemini.google.com/usage (Web GraphQL)
+// Default source: Official Antigravity CLI (`agy -p "/usage" --output-format json`)
+// Alternative sources: gemini.google.com/usage (Web Cookie) & Demo mode
 // Two independent Scheme-2 actions: fiveh (5H) & weekly (WK)
 // ============================================================
 const { Plugins, Actions, log } = require('./utils/plugin');
@@ -9,30 +10,48 @@ const {
     DEFAULT_CONFIG,
     normalizeCookieInput,
     formatQuotaError,
-    buildDemoSnapshot,
     fetchQuotaSnapshot
 } = require('./src/geminiWebClient');
 const { renderVariantSvg } = require('./src/svgRenderer');
 
 const plugin = new Plugins();
 
-// Active key registry: context -> { variant, width, height }
+// Active key registry: context -> { variant, width, height, agyGroup }
 const activeKeys = new Map();
 
 // Shared runtime state across both action variants
 let globalConfig = { ...DEFAULT_CONFIG };
-let currentSnapshot = buildDemoSnapshot();
+let currentSnapshot = { ok: true, syncing: true, fiveHour: {}, weekly: {} };
 let isSyncing = false;
 let inFlightPromise = null;
 let pollTimer = null;
 let countdownTimer = null;
 let lastSnapshotFetchedAt = 0;
 
-function getRenderState() {
+function resolveEffectiveGroup(entry) {
+    const keyGroup = entry?.agyGroup;
+    if (keyGroup === 'gemini' || keyGroup === '3p') return keyGroup;
+    return globalConfig.agyGroup === '3p' ? '3p' : 'gemini';
+}
+
+function buildRenderStateForEntry(entry) {
+    const activeGroup = resolveEffectiveGroup(entry);
     if (isSyncing) {
-        return { ...currentSnapshot, syncing: true };
+        return { ...currentSnapshot, syncing: true, activeGroup };
     }
-    return currentSnapshot;
+    if (!currentSnapshot.ok || !currentSnapshot.groups) {
+        return { ...currentSnapshot, activeGroup };
+    }
+    const groupData = currentSnapshot.groups[activeGroup] || currentSnapshot.groups.gemini;
+    if (!groupData) {
+        return { ...currentSnapshot, activeGroup };
+    }
+    return {
+        ...currentSnapshot,
+        activeGroup,
+        fiveHour: groupData.fiveHour,
+        weekly: groupData.weekly
+    };
 }
 
 function renderContext(context) {
@@ -40,7 +59,7 @@ function renderContext(context) {
     if (!entry) return;
     const width = entry.width || 144;
     const height = entry.height || 144;
-    const dataUri = renderVariantSvg(entry.variant, getRenderState(), width, height);
+    const dataUri = renderVariantSvg(entry.variant, buildRenderStateForEntry(entry), width, height);
     plugin.setImage(context, dataUri);
 }
 
@@ -52,11 +71,16 @@ function renderAllActiveKeys() {
 
 function pushStatusToPI() {
     if (!Actions.currentContext) return;
+    const entry = activeKeys.get(Actions.currentContext);
+    const activeGroup = resolveEffectiveGroup(entry);
+    const resolvedSnapshot = buildRenderStateForEntry(entry);
     try {
         plugin.sendToPropertyInspector({
             type: 'quotaStatus',
             config: globalConfig,
-            snapshot: currentSnapshot,
+            keyGroup: entry?.agyGroup || 'inherit',
+            activeGroup,
+            snapshot: isSyncing ? currentSnapshot : resolvedSnapshot,
             syncing: isSyncing
         });
     } catch (err) {
@@ -75,6 +99,14 @@ function stopTimers() {
     }
 }
 
+function tickWindowReset(win) {
+    if (win && typeof win.resetSeconds === 'number' && win.resetSeconds > 0) {
+        win.resetSeconds = Math.max(0, win.resetSeconds - 60);
+        return true;
+    }
+    return false;
+}
+
 function startTimers() {
     if (activeKeys.size === 0) return;
 
@@ -88,13 +120,13 @@ function startTimers() {
         countdownTimer = setInterval(() => {
             if (!currentSnapshot || !currentSnapshot.ok || isSyncing) return;
             let changed = false;
-            if (typeof currentSnapshot.fiveHour?.resetSeconds === 'number' && currentSnapshot.fiveHour.resetSeconds > 0) {
-                currentSnapshot.fiveHour.resetSeconds = Math.max(0, currentSnapshot.fiveHour.resetSeconds - 60);
-                changed = true;
-            }
-            if (typeof currentSnapshot.weekly?.resetSeconds === 'number' && currentSnapshot.weekly.resetSeconds > 0) {
-                currentSnapshot.weekly.resetSeconds = Math.max(0, currentSnapshot.weekly.resetSeconds - 60);
-                changed = true;
+            if (tickWindowReset(currentSnapshot.fiveHour)) changed = true;
+            if (tickWindowReset(currentSnapshot.weekly)) changed = true;
+            if (currentSnapshot.groups) {
+                for (const grp of Object.values(currentSnapshot.groups)) {
+                    if (tickWindowReset(grp?.fiveHour)) changed = true;
+                    if (tickWindowReset(grp?.weekly)) changed = true;
+                }
             }
             if (changed) renderAllActiveKeys();
         }, 60000);
@@ -136,7 +168,14 @@ async function refreshQuota({ manual = false, triggerContext = null } = {}) {
 }
 
 plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
-    const incoming = settings && typeof settings === 'object' ? settings : {};
+    const incoming = settings && typeof settings === 'object' ? { ...settings } : {};
+    // Seamless v1 -> v2 upgrade: if user never configured a web cookie in v1, default to live antigravity_cli
+    if (!incoming.configVersion) {
+        if (!incoming.cookie || !String(incoming.cookie).trim()) {
+            incoming.mode = 'antigravity_cli';
+        }
+        incoming.configVersion = 2;
+    }
     globalConfig = Object.assign({}, DEFAULT_CONFIG, incoming);
     log.info('didReceiveGlobalSettings loaded, mode =', globalConfig.mode);
     if (activeKeys.size > 0) {
@@ -146,11 +185,12 @@ plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
     pushStatusToPI();
 };
 
-function updateContextDimensions(context, variant, payload = {}) {
-    const prev = activeKeys.get(context) || { variant, width: 144, height: 144 };
+function updateContextEntry(context, variant, payload = {}, agyGroup) {
+    const prev = activeKeys.get(context) || { variant, width: 144, height: 144, agyGroup: 'inherit' };
     const nextWidth = Number.isFinite(payload.width) && payload.width > 0 ? payload.width : prev.width;
     const nextHeight = Number.isFinite(payload.height) && payload.height > 0 ? payload.height : prev.height;
-    activeKeys.set(context, { variant, width: nextWidth, height: nextHeight });
+    const nextGroup = agyGroup !== undefined ? agyGroup : prev.agyGroup;
+    activeKeys.set(context, { variant, width: nextWidth, height: nextHeight, agyGroup: nextGroup });
 }
 
 /**
@@ -158,10 +198,10 @@ function updateContextDimensions(context, variant, payload = {}) {
  */
 function createQuotaAction(variant) {
     return new Actions({
-        default: {},
+        default: { agyGroup: 'inherit' },
 
         _willAppear({ context, payload }) {
-            updateContextDimensions(context, variant, payload);
+            updateContextEntry(context, variant, payload, this.data[context]?.agyGroup);
             renderContext(context);
             startTimers();
             if (Date.now() - lastSnapshotFetchedAt > 15000) {
@@ -170,29 +210,45 @@ function createQuotaAction(variant) {
         },
 
         keyUp({ context, payload }) {
-            updateContextDimensions(context, variant, payload);
+            updateContextEntry(context, variant, payload, this.data[context]?.agyGroup);
             refreshQuota({ manual: true, triggerContext: context });
         },
 
         _didReceiveSettings({ context, payload }) {
-            updateContextDimensions(context, variant, payload);
+            updateContextEntry(context, variant, payload, this.data[context]?.agyGroup);
             renderContext(context);
+            pushStatusToPI();
         },
 
         _propertyInspectorDidAppear({ context }) {
-            updateContextDimensions(context, variant);
+            updateContextEntry(context, variant, {}, this.data[context]?.agyGroup);
             pushStatusToPI();
         },
 
         sendToPlugin({ context, payload }) {
             if (!payload || typeof payload !== 'object') return;
             if (payload.cmd === 'saveGlobalConfig' && payload.config) {
-                const nextConfig = Object.assign({}, DEFAULT_CONFIG, payload.config);
+                const nextConfig = Object.assign({}, DEFAULT_CONFIG, payload.config, { configVersion: 2 });
                 nextConfig.cookie = normalizeCookieInput(nextConfig.cookie);
                 globalConfig = nextConfig;
                 plugin.setGlobalSettings(globalConfig);
+
+                if (payload.keyGroup && this.data[context]) {
+                    this.data[context].agyGroup = payload.keyGroup;
+                    plugin.setSettings(context, this.data[context]);
+                    updateContextEntry(context, variant, {}, payload.keyGroup);
+                }
+
                 startTimers();
                 refreshQuota({ manual: true, triggerContext: context });
+            } else if (payload.cmd === 'setKeyGroup' && payload.keyGroup) {
+                if (this.data[context]) {
+                    this.data[context].agyGroup = payload.keyGroup;
+                    plugin.setSettings(context, this.data[context]);
+                    updateContextEntry(context, variant, {}, payload.keyGroup);
+                    renderContext(context);
+                    pushStatusToPI();
+                }
             } else if (payload.cmd === 'manualRefresh') {
                 refreshQuota({ manual: true, triggerContext: context });
             } else if (payload.cmd === 'openUsagePage') {

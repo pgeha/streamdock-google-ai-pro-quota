@@ -9,8 +9,8 @@ const $local = false, $back = false, $dom = {
 const controller = QuotaPI.createController('weekly');
 
 const $propEvent = {
-    didReceiveSettings() {
-        controller.onSettings();
+    didReceiveSettings({ settings }) {
+        controller.onSettings(settings);
     },
     didReceiveGlobalSettings({ settings }) {
         controller.onGlobalSettings(settings);

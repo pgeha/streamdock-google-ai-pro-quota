@@ -1,4 +1,5 @@
 const { requestText, makeHttpError } = require('./httpClient');
+const { fetchAntigravityQuota } = require('./antigravityCliClient');
 
 const USAGE_PAGE_URL = 'https://gemini.google.com/usage';
 const GRAPHQL_ENDPOINT = 'https://gemini.google.com/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery';
@@ -10,7 +11,10 @@ const QUERY_VARIABLES = JSON.stringify({
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const DEFAULT_CONFIG = {
-    mode: 'demo', // 'gemini_web' | 'demo'
+    configVersion: 2,
+    mode: 'antigravity_cli', // 'antigravity_cli' | 'gemini_web' | 'demo'
+    agyPath: '',
+    agyGroup: 'gemini',      // 'gemini' | '3p'
     cookie: '',
     proxyUrl: '',
     refreshIntervalSec: 300,
@@ -204,27 +208,49 @@ function buildDemoSnapshot({ manual = false, nowMs = Date.now() } = {}) {
     const reset5hSec = (3 * 3600) + (42 - demoTick * 4) * 60;
     const resetWkSec = (3 * 86400) + (6 * 3600) - demoTick * 1800;
 
+    const geminiFiveHour = {
+        available: true,
+        usedPct: used5h,
+        remainingPct: 100 - used5h,
+        resetSeconds: reset5hSec,
+        refreshesAt: new Date(nowMs + reset5hSec * 1000).toISOString()
+    };
+    const geminiWeekly = {
+        available: true,
+        usedPct: usedWk,
+        remainingPct: 100 - usedWk,
+        resetSeconds: resetWkSec,
+        refreshesAt: new Date(nowMs + resetWkSec * 1000).toISOString()
+    };
+    const thirdPartyFiveHour = {
+        available: true,
+        usedPct: 0,
+        remainingPct: 100,
+        resetSeconds: null,
+        refreshesAt: null
+    };
+    const thirdPartyWeekly = {
+        available: true,
+        usedPct: Math.max(0, Math.round(usedWk / 3)),
+        remainingPct: 100 - Math.max(0, Math.round(usedWk / 3)),
+        resetSeconds: resetWkSec,
+        refreshesAt: new Date(nowMs + resetWkSec * 1000).toISOString()
+    };
+
     return {
         ok: true,
         isDemo: true,
+        source: 'demo',
         planName: 'Google AI Pro',
-        fiveHour: {
-            available: true,
-            usedPct: used5h,
-            remainingPct: 100 - used5h,
-            resetSeconds: reset5hSec,
-            refreshesAt: new Date(nowMs + reset5hSec * 1000).toISOString()
+        groups: {
+            gemini: { label: 'Gemini', fiveHour: geminiFiveHour, weekly: geminiWeekly },
+            '3p': { label: 'Claude/GPT', fiveHour: thirdPartyFiveHour, weekly: thirdPartyWeekly }
         },
-        weekly: {
-            available: true,
-            usedPct: usedWk,
-            remainingPct: 100 - usedWk,
-            resetSeconds: resetWkSec,
-            refreshesAt: new Date(nowMs + resetWkSec * 1000).toISOString()
-        },
+        fiveHour: geminiFiveHour,
+        weekly: geminiWeekly,
         updatedAt: nowMs,
         latencyMs: 8,
-        sourceNote: '演示模式（可在属性面板粘贴 gemini.google.com/usage 的 Cookie）'
+        sourceNote: '演示模式（可在属性面板切换 Antigravity CLI 或网页 Cookie）'
     };
 }
 
@@ -232,6 +258,8 @@ function formatQuotaError(err) {
     const rawCode = err?.code || 'API_ERR';
     let shortCode = 'API ERR';
     if (rawCode === 'NO_CFG') shortCode = 'NO CFG';
+    else if (rawCode === 'NO_AGY') shortCode = 'NO AGY';
+    else if (rawCode === 'CLI_ERR') shortCode = 'CLI ERR';
     else if (rawCode === 'AUTH_ERR') shortCode = 'AUTH ERR';
     else if (rawCode === '429_LIM') shortCode = '429 LIM';
     else if (rawCode === '5XX_ERR') shortCode = '5XX ERR';
@@ -250,18 +278,23 @@ function formatQuotaError(err) {
 }
 
 /**
- * Fetch Google AI Pro web usage snapshot from gemini.google.com/usage GraphQL endpoint.
+ * Fetch quota snapshot using the configured source ('antigravity_cli' | 'gemini_web' | 'demo').
  * @param {object} rawConfig
- * @param {{ manual?: boolean, nowMs?: number, http?: { requestText: Function } }} [opts]
+ * @param {{ manual?: boolean, nowMs?: number, http?: { requestText: Function }, execFile?: Function }} [opts]
  */
 async function fetchQuotaSnapshot(rawConfig, opts = {}) {
     const config = Object.assign({}, DEFAULT_CONFIG, rawConfig || {});
     const nowMs = opts.nowMs || Date.now();
     const startedMs = Date.now();
     const http = opts.http || { requestText };
+    const mode = config.mode || 'antigravity_cli';
 
-    if ((config.mode || 'demo') === 'demo') {
+    if (mode === 'demo') {
         return buildDemoSnapshot({ manual: opts.manual, nowMs });
+    }
+
+    if (mode === 'antigravity_cli') {
+        return fetchAntigravityQuota(config, opts);
     }
 
     const cookie = normalizeCookieInput(config.cookie);
@@ -288,6 +321,7 @@ async function fetchQuotaSnapshot(rawConfig, opts = {}) {
     return {
         ok: true,
         isDemo: false,
+        source: 'gemini_web',
         planName: parsed.planName,
         subscriptionTier: parsed.subscriptionTier,
         fiveHour: parsed.fiveHour,

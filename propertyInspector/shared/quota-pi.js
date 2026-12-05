@@ -5,18 +5,21 @@
     const VARIANT_META = {
         fiveh: {
             title: '5小时限额（方案 2 仪表板风）',
-            desc: '实时显示 gemini.google.com/usage 5H 余量与重置倒计时'
+            desc: '实时显示 Antigravity / Gemini Pro 5H 余量与重置倒计时'
         },
         weekly: {
             title: '周限额（方案 2 仪表板风）',
-            desc: '实时显示 gemini.google.com/usage 每周余量与重置倒计时'
+            desc: '实时显示 Antigravity / Gemini Pro 每周余量与重置倒计时'
         }
     };
 
     const DEFAULT_SIGNATURE = '2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=';
 
     const DEFAULT_FORM = {
-        mode: 'demo',
+        configVersion: 2,
+        mode: 'antigravity_cli',
+        agyPath: '',
+        agyGroup: 'gemini',
         cookie: '',
         proxyUrl: '',
         refreshIntervalSec: 300,
@@ -52,46 +55,61 @@
 
         const els = {
             mode: document.getElementById('mode'),
+            keyGroup: document.getElementById('keyGroup'),
+            agyPath: document.getElementById('agyPath'),
             cookie: document.getElementById('cookie'),
             proxyUrl: document.getElementById('proxyUrl'),
             refreshIntervalSec: document.getElementById('refreshIntervalSec'),
             querySignature: document.getElementById('querySignature'),
-            secDemo: document.getElementById('secDemo'),
+            secAgyCli: document.getElementById('secAgyCli'),
             secGeminiWeb: document.getElementById('secGeminiWeb'),
+            secDemo: document.getElementById('secDemo'),
+            secWebAdvanced: document.getElementById('secWebAdvanced'),
             btnOpenUsage: document.getElementById('btnOpenUsage'),
             btnSave: document.getElementById('btnSave'),
             btnRefresh: document.getElementById('btnRefresh'),
             statusBadge: document.getElementById('statusBadge'),
             statusDetail: document.getElementById('statusDetail'),
             metric5h: document.getElementById('metric5h'),
-            metricWk: document.getElementById('metricWk')
+            metricWk: document.getElementById('metricWk'),
+            groupSummary: document.getElementById('groupSummary')
         };
 
-        function toggleSections(mode) {
-            els.secDemo.classList.toggle('hidden', mode !== 'demo');
-            els.secGeminiWeb.classList.toggle('hidden', mode !== 'gemini_web');
+        function normalizeMode(val) {
+            if (val === 'gemini_web' || val === 'demo') return val;
+            return 'antigravity_cli';
         }
 
-        function fillForm(cfg) {
+        function toggleSections(mode) {
+            els.secAgyCli.classList.toggle('hidden', mode !== 'antigravity_cli');
+            els.secGeminiWeb.classList.toggle('hidden', mode !== 'gemini_web');
+            els.secWebAdvanced.classList.toggle('hidden', mode !== 'gemini_web');
+            els.secDemo.classList.toggle('hidden', mode !== 'demo');
+        }
+
+        function fillForm(cfg, keyGroup) {
             const c = Object.assign({}, DEFAULT_FORM, cfg || {});
-            els.mode.value = c.mode === 'gemini_web' ? 'gemini_web' : 'demo';
+            const mode = normalizeMode(c.mode);
+            els.mode.value = mode;
+            els.agyPath.value = c.agyPath || '';
             els.cookie.value = c.cookie || '';
             els.proxyUrl.value = c.proxyUrl || '';
             els.refreshIntervalSec.value = String(c.refreshIntervalSec || 300);
             els.querySignature.value = c.querySignature || DEFAULT_SIGNATURE;
-            toggleSections(els.mode.value);
+            if (keyGroup) {
+                els.keyGroup.value = ['inherit', 'gemini', '3p'].includes(keyGroup) ? keyGroup : 'inherit';
+            }
+            toggleSections(mode);
         }
 
         function readForm() {
             const cookieText = els.cookie.value.trim();
-            let mode = els.mode.value === 'gemini_web' ? 'gemini_web' : 'demo';
-            if (cookieText && mode === 'demo') {
-                mode = 'gemini_web';
-                els.mode.value = 'gemini_web';
-                toggleSections('gemini_web');
-            }
+            const mode = normalizeMode(els.mode.value);
             return {
+                configVersion: 2,
                 mode,
+                agyPath: els.agyPath.value.trim(),
+                agyGroup: els.keyGroup.value === '3p' ? '3p' : 'gemini',
                 cookie: cookieText,
                 proxyUrl: els.proxyUrl.value.trim(),
                 refreshIntervalSec: Math.max(15, Number(els.refreshIntervalSec.value) || 300),
@@ -99,11 +117,11 @@
             };
         }
 
-        function updateStatusView({ snapshot, syncing }) {
+        function updateStatusView({ snapshot, syncing, activeGroup }) {
             if (syncing) {
                 els.statusBadge.className = 'status-pill status-sync';
                 els.statusBadge.textContent = '正在刷新...';
-                els.statusDetail.textContent = '正在请求 gemini.google.com/usage...';
+                els.statusDetail.textContent = '正在获取最新配额余量...';
                 return;
             }
             if (!snapshot) {
@@ -113,22 +131,41 @@
             }
             if (snapshot.ok) {
                 els.statusBadge.className = snapshot.isDemo ? 'status-pill status-demo' : 'status-pill status-ok';
-                els.statusBadge.textContent = snapshot.isDemo ? '演示模式' : (snapshot.planName || '已连接');
+                const groupLabel = activeGroup === '3p' ? 'Claude/GPT' : 'Gemini';
+                els.statusBadge.textContent = snapshot.isDemo
+                    ? '演示模式'
+                    : (snapshot.source === 'antigravity_cli' ? `Antigravity · ${groupLabel}` : (snapshot.planName || '已连接'));
                 const ts = new Date(snapshot.updatedAt || Date.now()).toLocaleTimeString();
                 els.statusDetail.textContent = `${snapshot.sourceNote || ''} · 更新于 ${ts}`;
                 els.metric5h.textContent = formatMetricSummary(snapshot.fiveHour);
                 els.metricWk.textContent = formatMetricSummary(snapshot.weekly);
+
+                if (snapshot.groups && snapshot.groups.gemini && snapshot.groups['3p']) {
+                    const g = snapshot.groups.gemini;
+                    const t = snapshot.groups['3p'];
+                    els.groupSummary.classList.remove('hidden');
+                    els.groupSummary.textContent =
+                        `Gemini 组: 5H ${g.fiveHour.remainingPct ?? '--'}% / 周 ${g.weekly.remainingPct ?? '--'}%  |  ` +
+                        `Claude/GPT 组: 5H ${t.fiveHour.remainingPct ?? '--'}% / 周 ${t.weekly.remainingPct ?? '--'}%`;
+                } else {
+                    els.groupSummary.classList.add('hidden');
+                }
             } else {
                 els.statusBadge.className = 'status-pill status-err';
                 els.statusBadge.textContent = snapshot.errorCode || '错误';
                 els.statusDetail.textContent = snapshot.errorMessage || '请求失败';
                 els.metric5h.textContent = '--';
                 els.metricWk.textContent = '--';
+                els.groupSummary.classList.add('hidden');
             }
         }
 
         els.mode.addEventListener('change', () => {
             toggleSections(els.mode.value);
+        });
+
+        els.keyGroup.addEventListener('change', () => {
+            $websocket.sendToPlugin({ cmd: 'setKeyGroup', keyGroup: els.keyGroup.value });
         });
 
         els.cookie.addEventListener('input', () => {
@@ -144,7 +181,11 @@
 
         els.btnSave.addEventListener('click', () => {
             const config = readForm();
-            $websocket.sendToPlugin({ cmd: 'saveGlobalConfig', config });
+            $websocket.sendToPlugin({
+                cmd: 'saveGlobalConfig',
+                config,
+                keyGroup: els.keyGroup.value
+            });
         });
 
         els.btnRefresh.addEventListener('click', () => {
@@ -152,7 +193,10 @@
         });
 
         return {
-            onSettings() {
+            onSettings(settings) {
+                if (settings && typeof settings === 'object' && settings.agyGroup) {
+                    els.keyGroup.value = ['inherit', 'gemini', '3p'].includes(settings.agyGroup) ? settings.agyGroup : 'inherit';
+                }
                 if ($websocket) {
                     $websocket.getGlobalSettings();
                     $websocket.sendToPlugin({ cmd: 'requestStatus' });
@@ -167,8 +211,12 @@
             },
             onPluginMessage(payload) {
                 if (!payload || payload.type !== 'quotaStatus') return;
-                if (payload.config) fillForm(payload.config);
-                updateStatusView({ snapshot: payload.snapshot, syncing: payload.syncing });
+                if (payload.config) fillForm(payload.config, payload.keyGroup);
+                updateStatusView({
+                    snapshot: payload.snapshot,
+                    syncing: payload.syncing,
+                    activeGroup: payload.activeGroup
+                });
             }
         };
     }
