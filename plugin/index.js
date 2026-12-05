@@ -136,8 +136,11 @@ function startTimers() {
 async function refreshQuota({ manual = false, triggerContext = null } = {}) {
     if (inFlightPromise) return inFlightPromise;
 
-    isSyncing = true;
-    renderAllActiveKeys();
+    const showSyncOverlay = manual || !currentSnapshot || !currentSnapshot.ok || currentSnapshot.syncing;
+    isSyncing = showSyncOverlay;
+    if (showSyncOverlay) {
+        renderAllActiveKeys();
+    }
     pushStatusToPI();
 
     inFlightPromise = (async () => {

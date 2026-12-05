@@ -1,4 +1,5 @@
 const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -94,7 +95,6 @@ function parseAgyUsageOutput(stdout, nowMs = Date.now()) {
     try {
         parsed = JSON.parse(raw);
     } catch {
-        // Attempt to extract JSON object if stray text preceded/followed it
         const firstBrace = raw.indexOf('{');
         const lastBrace = raw.lastIndexOf('}');
         if (firstBrace >= 0 && lastBrace > firstBrace) {
@@ -173,6 +173,97 @@ function runExecFile(execFileFn, bin, args, options) {
     });
 }
 
+function quoteVbsString(str) {
+    return `"${String(str).replace(/"/g, '""')}"`;
+}
+
+function quoteCmdArg(str) {
+    return `"${String(str).replace(/"/g, '\\"')}"`;
+}
+
+function buildHiddenCmdLine(agyBin, args, outFile, errFile) {
+    const inner = `${quoteCmdArg(agyBin)} ${args.map(quoteCmdArg).join(' ')} > ${quoteCmdArg(outFile)} 2> ${quoteCmdArg(errFile)}`;
+    return `cmd.exe /d /s /c "${inner}"`;
+}
+
+function buildVbsWrapperScript(cmdLine) {
+    return `Dim sh, rc\r\nSet sh = CreateObject("WScript.Shell")\r\nrc = sh.Run(${quoteVbsString(cmdLine)}, 0, True)\r\nWScript.Quit rc\r\n`;
+}
+
+function safeUnlink(filePath) {
+    try {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {
+        // Ignore temp cleanup failures
+    }
+}
+
+/**
+ * Execute `agy` inside an already-hidden Windows console via GUI `wscript.exe`
+ * so child processes spawned by `agy.exe` inherit SW_HIDE and never flash a window.
+ */
+async function runAgyHiddenWindows(agyBin, args, { env, timeout = 20000 }) {
+    if (path.isAbsolute(agyBin) && !fs.existsSync(agyBin)) {
+        const err = new Error(`Binary not found: ${agyBin}`);
+        err.code = 'ENOENT';
+        throw err;
+    }
+
+    const tmpDir = os.tmpdir();
+    const id = `sd-agy-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+    const vbsFile = path.join(tmpDir, `${id}.vbs`);
+    const outFile = path.join(tmpDir, `${id}.out`);
+    const errFile = path.join(tmpDir, `${id}.err`);
+
+    const cmdLine = buildHiddenCmdLine(agyBin, args, outFile, errFile);
+    fs.writeFileSync(vbsFile, buildVbsWrapperScript(cmdLine), 'utf8');
+
+    try {
+        try {
+            await runExecFile(execFile, 'wscript.exe', ['//B', '//Nologo', vbsFile], {
+                timeout,
+                windowsHide: true,
+                stdio: 'ignore',
+                env,
+                cwd: tmpDir
+            });
+        } catch (wshErr) {
+            const stdout = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '';
+            const stderr = fs.existsSync(errFile) ? fs.readFileSync(errFile, 'utf8') : '';
+
+            // If WSH itself is unavailable or disabled by policy and nothing ran, fall back cleanly
+            const nothingProduced = !stdout.trim() && !stderr.trim();
+            if (nothingProduced && (wshErr.code === 'ENOENT' || /disabled|access|wscript/i.test(String(wshErr.message || '')))) {
+                return await runExecFile(execFile, agyBin, args, {
+                    timeout,
+                    windowsHide: true,
+                    maxBuffer: 2 * 1024 * 1024,
+                    env,
+                    cwd: tmpDir
+                });
+            }
+
+            if (wshErr.code === 9009) {
+                const notFoundErr = new Error('agy command not found');
+                notFoundErr.code = 'ENOENT';
+                throw notFoundErr;
+            }
+
+            wshErr.stdout = stdout;
+            wshErr.stderr = stderr;
+            throw wshErr;
+        }
+
+        const stdout = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '';
+        const stderr = fs.existsSync(errFile) ? fs.readFileSync(errFile, 'utf8') : '';
+        return { stdout, stderr };
+    } finally {
+        safeUnlink(vbsFile);
+        safeUnlink(outFile);
+        safeUnlink(errFile);
+    }
+}
+
 /**
  * Fetch real-time Antigravity quota snapshot via official `agy -p "/usage" --output-format json`.
  * @param {object} config
@@ -195,12 +286,20 @@ async function fetchAntigravityQuota(config = {}, opts = {}) {
 
     let output;
     try {
-        output = await runExecFile(execFileFn, agyBin, AGY_USAGE_ARGS, {
-            timeout: 20000,
-            windowsHide: true,
-            maxBuffer: 2 * 1024 * 1024,
-            env
-        });
+        if (!opts.execFile && process.platform === 'win32') {
+            output = await runAgyHiddenWindows(agyBin, AGY_USAGE_ARGS, {
+                env,
+                timeout: 20000
+            });
+        } else {
+            output = await runExecFile(execFileFn, agyBin, AGY_USAGE_ARGS, {
+                timeout: 20000,
+                windowsHide: true,
+                maxBuffer: 2 * 1024 * 1024,
+                env,
+                cwd: os.tmpdir()
+            });
+        }
     } catch (err) {
         if (err.code === 'ENOENT') {
             throw makeHttpError({ code: 'NO_AGY', message: '未找到 agy CLI，请先安装或填写 agy.exe 路径' });
@@ -237,5 +336,8 @@ module.exports = {
     AGY_USAGE_ARGS,
     resolveAgyBinary,
     parseAgyUsageOutput,
+    quoteVbsString,
+    buildHiddenCmdLine,
+    buildVbsWrapperScript,
     fetchAntigravityQuota
 };

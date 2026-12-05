@@ -4,6 +4,9 @@ const path = require('node:path');
 
 const {
     parseAgyUsageOutput,
+    quoteVbsString,
+    buildHiddenCmdLine,
+    buildVbsWrapperScript,
     fetchAntigravityQuota
 } = require('../src/antigravityCliClient');
 const {
@@ -142,7 +145,16 @@ async function verifyAntigravityCliParsingAndClient() {
     );
     assert.strictEqual(formatQuotaError({ code: 'NO_AGY', message: 'missing' }).errorCode, 'NO AGY');
 
-    console.log('[PASS] Antigravity CLI (/usage JSON) parsing, proxy env, group mapping, and error handling verified.');
+    // Verify VBS hidden-console wrapper escaping
+    assert.strictEqual(quoteVbsString('a"b'), '"a""b"');
+    const cmdLine = buildHiddenCmdLine('C:\\Program Files\\agy\\agy.exe', ['-p', '/usage', '--output-format', 'json'], 'C:\\temp\\a.out', 'C:\\temp\\a.err');
+    assert(cmdLine.startsWith('cmd.exe /d /s /c "') && cmdLine.endsWith('"'));
+    const vbs = buildVbsWrapperScript(cmdLine);
+    assert(vbs.includes('CreateObject("WScript.Shell")'));
+    assert(vbs.includes(', 0, True)'));
+    assert(vbs.includes('WScript.Quit rc'));
+
+    console.log('[PASS] Antigravity CLI (/usage JSON) parsing, VBS hidden wrapper, proxy env, group mapping, and error handling verified.');
 }
 
 function verifyCookieNormalization() {
