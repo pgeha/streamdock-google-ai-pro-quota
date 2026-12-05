@@ -284,9 +284,16 @@ function verifySvgRenderersAndGeneratePreview() {
                 const uri = renderVariantSvg(v, s.state, w, h);
                 const svg = assertSvgTiny12(uri, `${v}-${w}x${h}-${s.label}`);
                 if (s.state.ok && !s.state.syncing) {
-                    const expectedTitle = s.state.activeGroup === '3p'
-                        ? (v === 'weekly' ? '3P WK' : '3P 5H')
-                        : (v === 'weekly' ? 'WK QUOTA' : '5H QUOTA');
+                    assert(!svg.includes('>LIVE<'), `${v}: should not render LIVE badge`);
+                    assert(!/>\d{2}:\d{2}</.test(svg), `${v}: should not render sync clock HH:MM`);
+                    assert(svg.includes('>RST '), `${v}: missing RST reset countdown`);
+                    const expectedTitle = s.state.isDemo
+                        ? (s.state.activeGroup === '3p'
+                            ? (v === 'weekly' ? '3P WK DEMO' : '3P 5H DEMO')
+                            : (v === 'weekly' ? 'WK DEMO' : '5H DEMO'))
+                        : (s.state.activeGroup === '3p'
+                            ? (v === 'weekly' ? '3P WK' : '3P 5H')
+                            : (v === 'weekly' ? 'WK QUOTA' : '5H QUOTA'));
                     assert(svg.includes(expectedTitle), `${v}: missing ${expectedTitle} label`);
                 }
                 if (w === 144 && h === 144) {

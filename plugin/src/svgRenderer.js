@@ -50,13 +50,6 @@ function formatDuration(seconds) {
     return `${days}d${String(remHours).padStart(2, '0')}h`;
 }
 
-function formatClockTime(tsMs) {
-    const d = new Date(tsMs || Date.now());
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${hh}:${mm}`;
-}
-
 function escapeXml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -80,7 +73,13 @@ function buildGoogleAccentStripe(padX, stripeY, innerW, stripeH) {
         `<rect x="${padX + (segW + gap) * 3}" y="${stripeY}" width="${lastW}" height="${stripeH}" rx="${rx}" fill="${COLORS.gGreen}"/>`;
 }
 
-function getScopeHeaderTitle(scope, activeGroup) {
+function getScopeHeaderTitle(scope, activeGroup, isDemo = false) {
+    if (isDemo) {
+        if (activeGroup === '3p') {
+            return scope === 'weekly' ? '3P WK DEMO' : '3P 5H DEMO';
+        }
+        return scope === 'weekly' ? 'WK DEMO' : '5H DEMO';
+    }
     if (activeGroup === '3p') {
         return scope === 'weekly' ? '3P WK' : '3P 5H';
     }
@@ -95,22 +94,20 @@ function renderSyncingOrError({ scope, activeGroup, syncing, errorCode, width, h
     const innerW = w - padX * 2;
     const stripeY = Math.round(h * 0.065);
     const stripeH = Math.max(4, Math.round(s * 0.036));
-    const headerFs = Math.max(9, Math.round(s * 0.095));
-    const mainFs = Math.max(13, Math.round(s * (syncing ? 0.19 : 0.165)));
-    const subFs = Math.max(9, Math.round(s * 0.092));
+    const headerFs = Math.max(12, Math.round(s * 0.125));
+    const mainFs = Math.max(15, Math.round(s * (syncing ? 0.20 : 0.175)));
+    const subFs = Math.max(11, Math.round(s * 0.115));
     const accent = syncing ? COLORS.blue : COLORS.red;
-    const title = getScopeHeaderTitle(scope, activeGroup);
-    const statusBadge = syncing ? 'SYNC' : 'ERR';
+    const title = getScopeHeaderTitle(scope, activeGroup, false);
     const mainText = syncing ? 'SYNC...' : escapeXml(errorCode || 'API ERR');
     const hintText = syncing ? 'REFRESHING' : 'TAP RETRY';
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
         `<rect width="${w}" height="${h}" rx="${Math.round(s * 0.14)}" fill="${COLORS.bgSlate}"/>` +
         buildGoogleAccentStripe(padX, stripeY, innerW, stripeH) +
-        `<text x="${padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${COLORS.textWhite}">${title}</text>` +
-        `<text x="${w - padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${accent}" text-anchor="end">${statusBadge}</text>` +
-        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.56)}" font-family="Arial, Helvetica, sans-serif" font-size="${mainFs}" font-weight="bold" fill="${COLORS.textWhite}" text-anchor="middle">${mainText}</text>` +
-        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.80)}" font-family="Arial, Helvetica, sans-serif" font-size="${subFs}" font-weight="bold" fill="${accent}" text-anchor="middle">${hintText}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.255)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${COLORS.textWhite}" text-anchor="middle">${title}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.565)}" font-family="Arial, Helvetica, sans-serif" font-size="${mainFs}" font-weight="bold" fill="${COLORS.textWhite}" text-anchor="middle">${mainText}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.83)}" font-family="Arial, Helvetica, sans-serif" font-size="${subFs}" font-weight="bold" fill="${accent}" text-anchor="middle">${hintText}</text>` +
         `</svg>`;
     return toDataUri(svg);
 }
@@ -142,15 +139,16 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
     const pct = isAvailable ? Math.max(0, Math.min(100, Math.round(metric.remainingPct))) : null;
     const statusColor = isAvailable ? getStatusColor(pct) : COLORS.textMuted;
     const pctDisplay = isAvailable ? `${pct}%` : '--%';
-    const title = getScopeHeaderTitle(scope, activeGroup);
-    const badgeText = state.isDemo ? 'DEMO' : 'LIVE';
-    const badgeColor = state.isDemo ? COLORS.gYellow : COLORS.green;
+    const title = getScopeHeaderTitle(scope, activeGroup, !!state.isDemo);
+    const titleColor = state.isDemo ? COLORS.gYellow : COLORS.textWhite;
 
     const stripeY = Math.round(h * 0.065);
     const stripeH = Math.max(4, Math.round(s * 0.036));
-    const headerFs = Math.max(9, Math.round(s * 0.095));
-    const heroFs = Math.max(20, Math.round(s * 0.30));
-    const footerFs = Math.max(8, Math.round(s * 0.09));
+    const headerFs = Math.max(12, Math.round(s * 0.125));
+    const heroFs = pctDisplay.length >= 4
+        ? Math.max(22, Math.round(s * 0.315))
+        : Math.max(24, Math.round(s * 0.36));
+    const footerFs = Math.max(12, Math.round(s * 0.135));
 
     const barH = Math.max(10, Math.round(s * 0.105));
     const barY = Math.round(h * 0.65);
@@ -161,18 +159,15 @@ function renderQuotaBarCard({ scope, state, width = 144, height = 144 }) {
 
     const hasReset = typeof metric.resetSeconds === 'number' && Number.isFinite(metric.resetSeconds);
     const resetTxt = hasReset ? escapeXml(formatDuration(metric.resetSeconds)) : '--';
-    const syncClock = escapeXml(formatClockTime(state.updatedAt));
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
         `<rect width="${w}" height="${h}" rx="${Math.round(s * 0.14)}" fill="${COLORS.bgSlate}"/>` +
         buildGoogleAccentStripe(padX, stripeY, innerW, stripeH) +
-        `<text x="${padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${COLORS.textWhite}">${title}</text>` +
-        `<text x="${w - padX}" y="${Math.round(h * 0.24)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${badgeColor}" text-anchor="end">${badgeText}</text>` +
-        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.55)}" font-family="Arial, Helvetica, sans-serif" font-size="${heroFs}" font-weight="bold" fill="${statusColor}" text-anchor="middle">${pctDisplay}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.245)}" font-family="Arial, Helvetica, sans-serif" font-size="${headerFs}" font-weight="bold" fill="${titleColor}" text-anchor="middle">${title}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.56)}" font-family="Arial, Helvetica, sans-serif" font-size="${heroFs}" font-weight="bold" fill="${statusColor}" text-anchor="middle">${pctDisplay}</text>` +
         `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="${Math.round(barH / 2)}" fill="${COLORS.track}"/>` +
         fillRect +
-        `<text x="${padX}" y="${Math.round(h * 0.915)}" font-family="Arial, Helvetica, sans-serif" font-size="${footerFs}" font-weight="bold" fill="${COLORS.textWhite}">RST ${resetTxt}</text>` +
-        `<text x="${w - padX}" y="${Math.round(h * 0.915)}" font-family="Arial, Helvetica, sans-serif" font-size="${footerFs}" font-weight="bold" fill="${COLORS.textMuted}" text-anchor="end">${syncClock}</text>` +
+        `<text x="${Math.round(w / 2)}" y="${Math.round(h * 0.915)}" font-family="Arial, Helvetica, sans-serif" font-size="${footerFs}" font-weight="bold" fill="${COLORS.textWhite}" text-anchor="middle">RST ${resetTxt}</text>` +
         `</svg>`;
 
     return toDataUri(svg);
