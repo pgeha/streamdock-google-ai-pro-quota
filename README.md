@@ -37,7 +37,7 @@
 
 ### 方式一：双击安装包安装（推荐）
 
-1. 找到生成的安装包文件：`release/com.googleai.streamdock.proquota.sdPlugin`（分享或下载时请务必保持完整文件名 `com.googleai.streamdock.proquota.sdPlugin`，**不要**重命名为 `.zip` 或带有 `(1)` 后缀）。
+1. 前往 [GitHub Releases](https://github.com/pgeha/streamdock-google-ai-pro-quota/releases) 下载（或使用本地构建产物 `release/com.googleai.streamdock.proquota.sdPlugin`），分享或下载时请务必保持完整文件名 `com.googleai.streamdock.proquota.sdPlugin`，**不要**重命名为 `.zip` 或带有 `(1)` 后缀。
 2. 确保 **StreamDock 软件** 已安装并在运行，直接**双击** `.sdPlugin` 文件，按软件提示确认安装。
 3. 如软件未自动加载新插件，请完全退出并重启一次 StreamDock。
 

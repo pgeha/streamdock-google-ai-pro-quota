@@ -6,7 +6,7 @@
   "Category": "Google AI Pro",
   "Icon": "static/App-logo.svg",
   "CategoryIcon": "static/App-logo.svg",
-  "URL": "https://antigravity.google/docs/cli/commands/usage",
+  "URL": "https://github.com/pgeha/streamdock-google-ai-pro-quota",
   "Version": "1.0.0",
   "CodePathWin": "plugin/index.js",
   "CodePathMac": "plugin/index.js",
