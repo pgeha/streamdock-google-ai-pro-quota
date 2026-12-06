@@ -95,9 +95,12 @@
                     <input type="text" id="proxyUrl" class="form-control" placeholder="http://127.0.0.1:7890">
                 </div>
                 <div class="col-6">
-                    <label class="form-label">自动刷新间隔（秒）</label>
-                    <input type="num" id="refreshIntervalSec" class="form-control" value="300">
+                    <label class="form-label">自动刷新（秒，0=仅手动）</label>
+                    <input type="num" id="refreshIntervalSec" class="form-control" value="0">
                 </div>
+            </div>
+            <div class="form-text-muted mb-2">
+                默认 0 表示仅手动点按按键刷新，后台不启动外部进程，不打断全屏应用。
             </div>
             <details id="secWebAdvanced" class="mb-2 hidden">
                 <summary class="form-text-muted" style="cursor:pointer;">高级选项（仅网页 Cookie 模式）</summary>

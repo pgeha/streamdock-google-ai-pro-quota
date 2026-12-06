@@ -10,6 +10,7 @@ const {
     fetchAntigravityQuota
 } = require('../src/antigravityCliClient');
 const {
+    DEFAULT_CONFIG,
     DEFAULT_QUERY_SIGNATURE,
     normalizeCookieInput,
     parseUsageResponse,
@@ -58,7 +59,14 @@ function verifyManifestAndLocales() {
             assert(data[action.UUID] && data[action.UUID].Name, `${lf} missing action ${action.UUID}`);
         }
     }
-    console.log('[PASS] Manifest, icons, PI paths, and all 14 language files verified.');
+    assert.strictEqual(DEFAULT_CONFIG.configVersion, 3, 'DEFAULT_CONFIG.configVersion must be 3');
+    assert.strictEqual(DEFAULT_CONFIG.refreshIntervalSec, 0, 'Default must be manual-only refresh (0)');
+    const backendSrc = fs.readFileSync(path.join(rootDir, 'plugin', 'index.js'), 'utf8');
+    const piSrc = fs.readFileSync(path.join(rootDir, 'propertyInspector', 'shared', 'quota-pi.js'), 'utf8');
+    assert(!backendSrc.includes('refreshIntervalSec) || 300'), 'Backend must not coerce 0 refreshIntervalSec to 300');
+    assert(!piSrc.includes('refreshIntervalSec || 300'), 'PI must not coerce 0 refreshIntervalSec to 300');
+
+    console.log('[PASS] Manifest, icons, PI paths, manual-only defaults, and all 14 language files verified.');
 }
 
 async function verifyAntigravityCliParsingAndClient() {

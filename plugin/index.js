@@ -107,14 +107,27 @@ function tickWindowReset(win) {
     return false;
 }
 
+function normalizeRefreshIntervalSec(val) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) {
+        return Math.max(15, Math.round(num));
+    }
+    return 0;
+}
+
 function startTimers() {
     if (activeKeys.size === 0) return;
 
-    if (pollTimer) clearInterval(pollTimer);
-    const intervalSec = Math.max(15, Number(globalConfig.refreshIntervalSec) || 300);
-    pollTimer = setInterval(() => {
-        refreshQuota({ manual: false });
-    }, intervalSec * 1000);
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+    const intervalSec = normalizeRefreshIntervalSec(globalConfig.refreshIntervalSec);
+    if (intervalSec > 0) {
+        pollTimer = setInterval(() => {
+            refreshQuota({ manual: false });
+        }, intervalSec * 1000);
+    }
 
     if (!countdownTimer) {
         countdownTimer = setInterval(() => {
@@ -172,18 +185,23 @@ async function refreshQuota({ manual = false, triggerContext = null } = {}) {
 
 plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
     const incoming = settings && typeof settings === 'object' ? { ...settings } : {};
-    // Seamless v1 -> v2 upgrade: if user never configured a web cookie in v1, default to live antigravity_cli
-    if (!incoming.configVersion) {
-        if (!incoming.cookie || !String(incoming.cookie).trim()) {
-            incoming.mode = 'antigravity_cli';
-        }
-        incoming.configVersion = 2;
+    // Seamless v1 -> v2 -> v3 upgrade
+    const version = Number(incoming.configVersion) || 0;
+    if (version < 2 && (!incoming.cookie || !String(incoming.cookie).trim())) {
+        incoming.mode = 'antigravity_cli';
+    }
+    if (version < 3) {
+        incoming.refreshIntervalSec = 0;
+        incoming.configVersion = 3;
     }
     globalConfig = Object.assign({}, DEFAULT_CONFIG, incoming);
-    log.info('didReceiveGlobalSettings loaded, mode =', globalConfig.mode);
+    globalConfig.refreshIntervalSec = normalizeRefreshIntervalSec(globalConfig.refreshIntervalSec);
+    log.info('didReceiveGlobalSettings loaded, mode =', globalConfig.mode, 'refreshIntervalSec =', globalConfig.refreshIntervalSec);
     if (activeKeys.size > 0) {
         startTimers();
-        refreshQuota({ manual: false });
+        if (lastSnapshotFetchedAt === 0 || normalizeRefreshIntervalSec(globalConfig.refreshIntervalSec) > 0) {
+            refreshQuota({ manual: false });
+        }
     }
     pushStatusToPI();
 };
@@ -207,7 +225,8 @@ function createQuotaAction(variant) {
             updateContextEntry(context, variant, payload, this.data[context]?.agyGroup);
             renderContext(context);
             startTimers();
-            if (Date.now() - lastSnapshotFetchedAt > 15000) {
+            const hasInterval = normalizeRefreshIntervalSec(globalConfig.refreshIntervalSec) > 0;
+            if (lastSnapshotFetchedAt === 0 || (hasInterval && Date.now() - lastSnapshotFetchedAt > 15000)) {
                 refreshQuota({ manual: false });
             }
         },
@@ -231,8 +250,9 @@ function createQuotaAction(variant) {
         sendToPlugin({ context, payload }) {
             if (!payload || typeof payload !== 'object') return;
             if (payload.cmd === 'saveGlobalConfig' && payload.config) {
-                const nextConfig = Object.assign({}, DEFAULT_CONFIG, payload.config, { configVersion: 2 });
+                const nextConfig = Object.assign({}, DEFAULT_CONFIG, payload.config, { configVersion: 3 });
                 nextConfig.cookie = normalizeCookieInput(nextConfig.cookie);
+                nextConfig.refreshIntervalSec = normalizeRefreshIntervalSec(nextConfig.refreshIntervalSec);
                 globalConfig = nextConfig;
                 plugin.setGlobalSettings(globalConfig);
 

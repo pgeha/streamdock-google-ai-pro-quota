@@ -11,13 +11,13 @@ const QUERY_VARIABLES = JSON.stringify({
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const DEFAULT_CONFIG = {
-    configVersion: 2,
+    configVersion: 3,
     mode: 'antigravity_cli', // 'antigravity_cli' | 'gemini_web' | 'demo'
     agyPath: '',
     agyGroup: 'gemini',      // 'gemini' | '3p'
     cookie: '',
     proxyUrl: '',
-    refreshIntervalSec: 300,
+    refreshIntervalSec: 0,   // 0 = manual tap-to-refresh only
     querySignature: DEFAULT_QUERY_SIGNATURE
 };
 

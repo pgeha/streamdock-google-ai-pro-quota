@@ -16,13 +16,13 @@
     const DEFAULT_SIGNATURE = '2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=';
 
     const DEFAULT_FORM = {
-        configVersion: 2,
+        configVersion: 3,
         mode: 'antigravity_cli',
         agyPath: '',
         agyGroup: 'gemini',
         cookie: '',
         proxyUrl: '',
-        refreshIntervalSec: 300,
+        refreshIntervalSec: 0,
         querySignature: DEFAULT_SIGNATURE
     };
 
@@ -94,7 +94,8 @@
             els.agyPath.value = c.agyPath || '';
             els.cookie.value = c.cookie || '';
             els.proxyUrl.value = c.proxyUrl || '';
-            els.refreshIntervalSec.value = String(c.refreshIntervalSec || 300);
+            const iv = Number(c.refreshIntervalSec);
+            els.refreshIntervalSec.value = String(Number.isFinite(iv) && iv > 0 ? Math.round(iv) : 0);
             els.querySignature.value = c.querySignature || DEFAULT_SIGNATURE;
             if (keyGroup) {
                 els.keyGroup.value = ['inherit', 'gemini', '3p'].includes(keyGroup) ? keyGroup : 'inherit';
@@ -105,14 +106,15 @@
         function readForm() {
             const cookieText = els.cookie.value.trim();
             const mode = normalizeMode(els.mode.value);
+            const iv = Number(els.refreshIntervalSec.value);
             return {
-                configVersion: 2,
+                configVersion: 3,
                 mode,
                 agyPath: els.agyPath.value.trim(),
                 agyGroup: els.keyGroup.value === '3p' ? '3p' : 'gemini',
                 cookie: cookieText,
                 proxyUrl: els.proxyUrl.value.trim(),
-                refreshIntervalSec: Math.max(15, Number(els.refreshIntervalSec.value) || 300),
+                refreshIntervalSec: (Number.isFinite(iv) && iv > 0) ? Math.max(15, Math.round(iv)) : 0,
                 querySignature: els.querySignature.value.trim() || DEFAULT_SIGNATURE
             };
         }
